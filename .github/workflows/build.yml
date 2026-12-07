@@ -17,18 +17,18 @@ jobs:
       matrix:
         include:
           - name: Windows x64
-            os: windows-2022
+            os: windows-latest
             target: x86_64-pc-windows-msvc
             artifact: FluoDex-Windows-x64
           - name: macOS Apple Silicon
-            os: macos-15
+            os: macos-latest
             target: aarch64-apple-darwin
             artifact: FluoDex-macOS-Apple-Silicon
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: '11.0'
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - name: Install Rust
         shell: bash
         run: |
