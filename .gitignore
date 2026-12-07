@@ -1,0 +1,10 @@
+/target/
+.DS_Store
+*.app/
+*.exe
+*.dmg
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+window_state.ron
+
