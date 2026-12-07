@@ -24,10 +24,6 @@ jobs:
             os: macos-15
             target: aarch64-apple-darwin
             artifact: FluoDex-macOS-Apple-Silicon
-          - name: macOS Intel
-            os: macos-15-intel
-            target: x86_64-apple-darwin
-            artifact: FluoDex-macOS-Intel
     env:
       CARGO_TERM_COLOR: always
       MACOSX_DEPLOYMENT_TARGET: '11.0'
