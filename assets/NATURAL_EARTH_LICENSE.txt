@@ -1,0 +1,9 @@
+Natural Earth country boundaries
+=================================
+
+Dataset: Natural Earth, 1:110m Admin 0 countries (low-resolution).
+Source: https://www.naturalearthdata.com/
+The Natural Earth vector datasets are public domain.
+
+The bundled GeoJSON was simplified for compact offline rendering in FluoDex.
+It is intended for approximate visual orientation, not surveying or navigation.
