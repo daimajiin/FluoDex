@@ -1,0 +1,73 @@
+name: Build FluoDex
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-2022
+            target: x86_64-pc-windows-msvc
+            artifact: FluoDex-Windows-x64
+          - name: macOS Apple Silicon
+            os: macos-15
+            target: aarch64-apple-darwin
+            artifact: FluoDex-macOS-Apple-Silicon
+          - name: macOS Intel
+            os: macos-15-intel
+            target: x86_64-apple-darwin
+            artifact: FluoDex-macOS-Intel
+    env:
+      CARGO_TERM_COLOR: always
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add "${{ matrix.target }}"
+          rustc --version
+      - name: Build release
+        shell: bash
+        run: cargo build --release --target "${{ matrix.target }}"
+      - name: Package Windows executable
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory -Force -Path dist/licenses | Out-Null
+          Copy-Item 'target/${{ matrix.target }}/release/fluodex.exe' 'dist/FluoDex.exe'
+          Copy-Item 'assets/MAP_DATA_ATTRIBUTION.md','assets/NATURAL_EARTH_LICENSE.txt' 'dist/'
+          Copy-Item 'assets/licenses/*' 'dist/licenses/'
+          if (!(Test-Path 'dist/FluoDex.exe')) { throw 'Missing executable' }
+      - name: Package macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: bash scripts/package-macos.sh "${{ matrix.target }}"
+      - name: Upload Windows build
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/
+          if-no-files-found: error
+      - name: Upload macOS build
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/FluoDex-${{ matrix.target }}.zip
+          if-no-files-found: error
