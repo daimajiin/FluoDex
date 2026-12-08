@@ -1,8 +1,6 @@
-FluoDex
-
 FluoDex is a desktop application for cataloging and managing collections of fluorescent minerals.
 
-<img width="1623" height="995" alt="sc1" src="https://github.com/user-attachments/assets/80f06955-9758-40b0-a7a0-9a9e089c206b" />
+<img width="1698" height="1075" alt="432" src="https://github.com/user-attachments/assets/1f166741-9796-47af-94e7-3ac14d9fd608" />
 
 
 The application helps mineral collectors organize specimens, document their properties, store photographs under different UV wavelengths, and track their geographical origins.
