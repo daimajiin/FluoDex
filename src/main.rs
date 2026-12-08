@@ -8,6 +8,7 @@ mod map_distance;
 mod model;
 mod locality_choices;
 mod collection_cost;
+mod collection_weight;
 mod risk_icons;
 
 use anyhow::{anyhow, Result};
@@ -22,9 +23,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-const APP_VERSION: &str = "1.2.23";
+const APP_VERSION: &str = "1.2.25";
 const MAP_FOCUS: Color32 = Color32::from_rgb(195, 255, 65);
 const COLLECTION_MAX_ZOOM: f64 = 256.0;
+const PICKER_MAX_ZOOM: f64 = 24.0;
 const ACCENT: Color32 = Color32::from_rgb(137, 121, 245);
 const BG: Color32 = Color32::from_rgb(17, 19, 24);
 const CARD: Color32 = Color32::from_rgb(27, 32, 41);
@@ -230,7 +232,7 @@ struct MapMarker {
     specimen_ids: Vec<i64>,
     approximate: bool,
 }
-struct MapDrawResult { clicked_geo: Option<(f64, f64)>, clicked_marker: Option<Vec<i64>>, drag: Vec2, wheel: f32 }
+struct MapDrawResult { clicked_geo: Option<(f64, f64)>, clicked_marker: Option<Vec<i64>>, drag: Vec2, wheel: f32, map_rect: egui::Rect }
 
 struct FluoDexApp {
     db: Database,
@@ -257,6 +259,7 @@ struct FluoDexApp {
     picker_open: bool,
     picker_point: Option<(f64, f64, Option<String>)>,
     picker_zoom: f64,
+    picker_center: [f64; 2],
     photo_index: usize,
     textures: HashMap<String, TextureHandle>,
     pending_delete: Option<i64>,
@@ -291,7 +294,7 @@ impl FluoDexApp {
             list_search: String::new(), list_sort: "ID · newest first".into(),
             catalog_search: String::new(), show_origin_panel: false, origin_group: None,
             map_zoom: 1.0, map_center: [0.0, 0.0], map_focus_specimen_id: None, picker_open: false,
-            picker_point: None, picker_zoom: 1.0, photo_index: 0,
+            picker_point: None, picker_zoom: 1.0, picker_center: [0.0, 0.0], photo_index: 0,
             textures: HashMap::new(), pending_delete: None, status: None,
         }
     }
@@ -468,6 +471,28 @@ impl FluoDexApp {
             }
             if costs.invalid > 0 {
                 note.push_str(&format!(" · {} invalid price/currency", costs.invalid));
+            }
+            ui.label(RichText::new(note).size(10.0).color(Color32::GRAY));
+        });
+        ui.add_space(12.0);
+        let weight = collection_weight::collection_weight(&self.specimens);
+        egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
+            ui.label(RichText::new("Collection weight").size(17.0).strong());
+            ui.add_space(6.0);
+            if weight.weighed == 0 && !self.specimens.is_empty() {
+                ui.label("No valid specimen weights recorded.");
+            } else {
+                ui.horizontal_wrapped(|ui| {
+                    dashboard_chip(ui, "Total weight", &collection_weight::format_weight(weight.total_grams));
+                });
+            }
+            ui.add_space(4.0);
+            let mut note = format!("{} of {} specimens with recorded weight", weight.weighed, self.specimens.len());
+            if weight.unweighed > 0 {
+                note.push_str(&format!(" · {} without weight", weight.unweighed));
+            }
+            if weight.invalid > 0 {
+                note.push_str(&format!(" · {} invalid weight", weight.invalid));
             }
             ui.label(RichText::new(note).size(10.0).color(Color32::GRAY));
         });
@@ -1023,7 +1048,12 @@ impl FluoDexApp {
                 input_line(&mut cols[1], "Longitude", &mut self.form.longitude, "e.g. -2.1302");
             });
             ui.horizontal(|ui| {
-                if ui.button("Choose on offline map…").clicked() { self.picker_open = true; self.picker_point = None; self.picker_zoom = 1.0; }
+                if ui.button("Choose on offline map…").clicked() {
+                    self.picker_open = true;
+                    self.picker_point = None;
+                    self.picker_zoom = 1.0;
+                    self.picker_center = [0.0, 0.0];
+                }
                 ui.label(RichText::new("Country is filled automatically when a map click falls inside a country.").size(10.0).color(Color32::GRAY));
             });
             ui.label(RichText::new("All origin details are optional. Enter coordinates as a pair. Country-only origins use approximate country-center markers.").size(10.0).color(Color32::GRAY));
@@ -1454,21 +1484,32 @@ impl FluoDexApp {
     fn draw_location_picker(&mut self, ctx: &egui::Context) {
         if !self.picker_open { return; }
         let mut open = true;
-        egui::Window::new("Choose origin on offline map").open(&mut open).default_size([980.0, 700.0]).resizable(true).show(ctx, |ui| {
-            ui.label(RichText::new("Click the detailed offline map to select coordinates. The country name is detected automatically.").size(11.0).color(Color32::GRAY));
+        // The map owns pointer drags; the picker window must not move with them.
+        egui::Window::new("Choose origin on offline map").open(&mut open).default_size([980.0, 700.0]).movable(false).resizable(true).show(ctx, |ui| {
+            ui.label(RichText::new("Drag to move the map, scroll to zoom, and click to select coordinates. The country name is detected automatically.").size(11.0).color(Color32::GRAY));
             ui.horizontal(|ui| {
                 if zoom_button(ui, false).clicked() { self.picker_zoom = (self.picker_zoom / 1.25).max(1.0); }
-                if zoom_button(ui, true).clicked() { self.picker_zoom = (self.picker_zoom * 1.25).min(24.0); }
-                if ui.button("World").clicked() { self.picker_zoom = 1.0; }
+                if zoom_button(ui, true).clicked() { self.picker_zoom = (self.picker_zoom * 1.25).min(PICKER_MAX_ZOOM); }
+                if ui.button("World").clicked() {
+                    self.picker_zoom = 1.0;
+                    self.picker_center = [0.0, 0.0];
+                }
+                self.picker_center = clamp_picker_center(self.picker_center, self.picker_zoom);
                 if let Some((lat,lon,country)) = &self.picker_point {
                     ui.label(format!("Selected: {lat:.6}, {lon:.6} · {}", country.as_deref().unwrap_or("Country not detected")));
                 }
             });
             let picker_width = ui.available_width().max(320.0);
             let height = (ui.available_height() - 90.0).clamp(250.0, 650.0).min(picker_width / 1.7).max(250.0);
-            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, [0.0,0.0], height, false, None);
+            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None);
+            if result.drag.length_sq() > 0.0 {
+                self.picker_center = pan_picker_center(self.picker_center, self.picker_zoom, result.map_rect, result.drag);
+                ctx.request_repaint();
+            }
             if result.wheel.abs() > 0.01 {
-                self.picker_zoom = (self.picker_zoom * (1.0 + result.wheel as f64 * 0.0015)).clamp(1.0, 24.0);
+                self.picker_zoom = (self.picker_zoom * (1.0 + result.wheel as f64 * 0.0015)).clamp(1.0, PICKER_MAX_ZOOM);
+                self.picker_center = clamp_picker_center(self.picker_center, self.picker_zoom);
+                ctx.request_repaint();
             }
             if let Some((lat,lon)) = result.clicked_geo {
                 let country = country_at(&self.countries, lon, lat);
@@ -1657,12 +1698,19 @@ fn draw_map_canvas(
         }
     }
 
-    // Regional borders sit beneath national borders and shorelines.
-    draw_map_lines(&clip, &detail.state_borders, map_rect, zoom, center,
-        Stroke::new(0.55_f32, Color32::from_rgb(59, 77, 97)));
-    draw_map_lines(&clip, &detail.country_borders, map_rect, zoom, center,
+    // Select precomputed geometry using the actual map size and zoom. At
+    // world scale, avoid drawing thousands of subpixel islands and borders.
+    let linework = detail.for_view(zoom, map_rect.width(), map_rect.height());
+    // Regional borders are unnecessary at world scale. Fade them in while
+    // zooming, beneath national borders and shorelines.
+    let regional_alpha = ((zoom - 2.0).clamp(0.0, 1.0) * 255.0).round() as u8;
+    if regional_alpha > 0 {
+        draw_map_lines(&clip, &linework.state_borders, map_rect, zoom, center,
+            Stroke::new(0.55_f32, Color32::from_rgba_unmultiplied(59, 77, 97, regional_alpha)));
+    }
+    draw_map_lines(&clip, &linework.country_borders, map_rect, zoom, center,
         Stroke::new(0.8_f32, Color32::from_rgb(101, 119, 140)));
-    draw_map_lines(&clip, &detail.coastlines, map_rect, zoom, center,
+    draw_map_lines(&clip, &linework.coastlines, map_rect, zoom, center,
         Stroke::new(1.05_f32, Color32::from_rgb(151, 170, 190)));
 
     // Cluster in the current viewport, not by a fixed geographic distance.
@@ -1727,7 +1775,7 @@ fn draw_map_canvas(
             }
         }
     }
-    MapDrawResult { clicked_geo, clicked_marker, drag, wheel }
+    MapDrawResult { clicked_geo, clicked_marker, drag, wheel, map_rect }
 }
 
 fn draw_map_background(
@@ -1831,11 +1879,21 @@ where
             .unwrap_or(false);
 
         if crosses_view_seam {
-            if segment.len() >= 2 {
-                painter.add(egui::Shape::line(std::mem::take(&mut segment), stroke));
-            } else {
-                segment.clear();
-            }
+            // Split the edge at the wrap seam rather than dropping it. LOD
+            // segments are longer, so dropping a crossing can leave a gap.
+            let previous = *segment.last().unwrap();
+            let world_width = seam_threshold * 2.0;
+            let direction = if projected.x < previous.x { 1.0 } else { -1.0 };
+            let seam_x = map_rect.center().x + direction * seam_threshold;
+            let continuous_x = projected.x + direction * world_width;
+            let dx = continuous_x - previous.x;
+            let t = if dx.abs() > f32::EPSILON {
+                ((seam_x - previous.x) / dx).clamp(0.0, 1.0)
+            } else { 0.0 };
+            let seam_y = previous.y + (projected.y - previous.y) * t;
+            segment.push(egui::pos2(seam_x, seam_y));
+            painter.add(egui::Shape::line(std::mem::take(&mut segment), stroke));
+            segment.push(egui::pos2(seam_x - direction * world_width, seam_y));
         }
         segment.push(projected);
     }
@@ -1894,6 +1952,49 @@ fn unproject_map(pos: egui::Pos2, rect: egui::Rect, zoom: f64, center: [f64; 2])
 
 fn wrap_longitude(lon: f64) -> f64 {
     (lon + 180.0).rem_euclid(360.0) - 180.0
+}
+
+// Keep the picker viewport within the poles, while longitude wraps seamlessly.
+fn clamp_picker_center(center: [f64; 2], zoom: f64) -> [f64; 2] {
+    let max_lat = 90.0 - 90.0 / zoom.max(1.0);
+    [wrap_longitude(center[0]), center[1].clamp(-max_lat, max_lat)]
+}
+
+fn pan_picker_center(center: [f64; 2], zoom: f64, rect: egui::Rect, drag: Vec2) -> [f64; 2] {
+    let z = zoom.max(1.0);
+    clamp_picker_center([
+        center[0] - drag.x as f64 * 360.0 / (rect.width() as f64 * z).max(1.0),
+        center[1] + drag.y as f64 * 180.0 / (rect.height() as f64 * z).max(1.0),
+    ], z)
+}
+
+#[cfg(test)]
+mod picker_pan_tests {
+    use super::*;
+
+    #[test]
+    fn dragging_moves_map_with_pointer_at_current_zoom() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(720.0, 360.0));
+        let center = [20.0, 30.0];
+        let drag = Vec2::new(72.0, 36.0);
+        let zoom = 4.0;
+        let before = project_map(20.0, 30.0, rect, zoom, center);
+        let next = pan_picker_center(center, zoom, rect, drag);
+        assert_eq!(next, [11.0, 34.5]);
+        let after = project_map(20.0, 30.0, rect, zoom, next);
+        assert!((after - before - drag).length() < 0.001);
+        let (lat, lon) = unproject_map(after, rect, zoom, next);
+        assert!((lat - 30.0).abs() < 0.0001);
+        assert!((lon - 20.0).abs() < 0.0001);
+    }
+
+    #[test]
+    fn panning_wraps_longitude_and_keeps_view_inside_poles() {
+        let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(360.0, 180.0));
+        assert_eq!(pan_picker_center([179.0, 40.0], 2.0, rect, Vec2::new(-20.0, 100.0)), [-171.0, 45.0]);
+        assert_eq!(clamp_picker_center([10.0, -80.0], 2.0), [10.0, -45.0]);
+        assert_eq!(clamp_picker_center([10.0, 45.0], 1.0), [10.0, 0.0]);
+    }
 }
 
 // Fixed-height counters: both text runs share the same vertical center,

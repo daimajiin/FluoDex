@@ -1208,7 +1208,7 @@ dependencies = [
 
 [[package]]
 name = "fluodex"
-version = "1.2.23"
+version = "1.2.25"
 dependencies = [
  "anyhow",
  "chrono",

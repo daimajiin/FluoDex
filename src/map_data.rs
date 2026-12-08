@@ -153,18 +153,83 @@ pub struct MapLine {
     pub bounds: [f32; 4], // min lon, min lat, max lon, max lat
 }
 
+/// Linework at a single level of detail. The country lookup data is separate.
 #[derive(Clone, Debug, Default)]
-pub struct MapDetail {
+pub struct MapLinework {
     pub coastlines: Vec<MapLine>,
     pub country_borders: Vec<MapLine>,
     pub state_borders: Vec<MapLine>,
 }
 
+// Maximum geographic simplification error, from coarsest to finest. Keep in
+// sync with scripts/generate-map-lod.py. The last fallback is the original data.
+const LOD_TOLERANCES: [f64; 4] = [0.4, 0.16, 0.064, 0.0256];
+const MAX_LOD_ERROR_POINTS: f64 = 1.2;
+
+#[derive(Clone, Debug, Default)]
+pub struct MapDetail {
+    simplified: [MapLinework; 4],
+    full: MapLinework,
+}
+
+fn map_lod_index(zoom: f64, width: f32, height: f32) -> Option<usize> {
+    // Use the larger of the two axes so the geographic error stays bounded
+    // in logical screen points, including after resizing the map window.
+    let points_per_degree = zoom.max(1.0)
+        * (f64::from(width) / 360.0).max(f64::from(height) / 180.0);
+    LOD_TOLERANCES.iter().position(|tolerance| {
+        *tolerance * points_per_degree <= MAX_LOD_ERROR_POINTS
+    })
+}
+
+impl MapDetail {
+    pub fn for_view(&self, zoom: f64, width: f32, height: f32) -> &MapLinework {
+        match map_lod_index(zoom, width, height) {
+            Some(index) => &self.simplified[index],
+            None => &self.full,
+        }
+    }
+}
+
+fn load_linework(coastlines: &[u8], country_borders: &[u8], state_borders: &[u8]) -> MapLinework {
+    MapLinework {
+        coastlines: parse_line_asset(coastlines),
+        country_borders: parse_line_asset(country_borders),
+        state_borders: parse_line_asset(state_borders),
+    }
+}
+
 pub fn load_map_detail() -> MapDetail {
+    // The simplified paths are generated offline and parsed once at startup,
+    // not recalculated when panning, zooming or drawing a frame.
     MapDetail {
-        coastlines: parse_line_asset(include_bytes!("../assets/map_coastlines.bin")),
-        country_borders: parse_line_asset(include_bytes!("../assets/map_country_borders.bin")),
-        state_borders: parse_line_asset(include_bytes!("../assets/map_state_borders.bin")),
+        simplified: [
+            load_linework(
+                include_bytes!("../assets/map_coastlines_lod0.bin"),
+                include_bytes!("../assets/map_country_borders_lod0.bin"),
+                include_bytes!("../assets/map_state_borders_lod0.bin"),
+            ),
+            load_linework(
+                include_bytes!("../assets/map_coastlines_lod1.bin"),
+                include_bytes!("../assets/map_country_borders_lod1.bin"),
+                include_bytes!("../assets/map_state_borders_lod1.bin"),
+            ),
+            load_linework(
+                include_bytes!("../assets/map_coastlines_lod2.bin"),
+                include_bytes!("../assets/map_country_borders_lod2.bin"),
+                include_bytes!("../assets/map_state_borders_lod2.bin"),
+            ),
+            load_linework(
+                include_bytes!("../assets/map_coastlines_lod3.bin"),
+                include_bytes!("../assets/map_country_borders_lod3.bin"),
+                include_bytes!("../assets/map_state_borders_lod3.bin"),
+            ),
+        ],
+        full: load_linework(
+            include_bytes!("../assets/map_coastlines.bin"),
+            include_bytes!("../assets/map_country_borders.bin"),
+            include_bytes!("../assets/map_state_borders.bin"),
+        ),
     }
 }
 
@@ -213,3 +278,43 @@ fn read_u32(bytes: &[u8], cursor: &mut usize) -> Option<u32> {
     Some(value)
 }
 
+#[cfg(test)]
+mod lod_tests {
+    use super::*;
+
+    #[test]
+    fn zoom_and_window_size_choose_finer_linework() {
+        assert_eq!(map_lod_index(1.0, 900.0, 500.0), Some(0));
+        assert_eq!(map_lod_index(2.0, 900.0, 500.0), Some(1));
+        assert_eq!(map_lod_index(4.0, 900.0, 500.0), Some(2));
+        assert_eq!(map_lod_index(8.0, 900.0, 500.0), Some(3));
+        assert_eq!(map_lod_index(24.0, 900.0, 500.0), None);
+        assert_eq!(map_lod_index(1.0, 1800.0, 1000.0), Some(1));
+        assert_eq!(map_lod_index(1.0, 900.0, 500.0), Some(0));
+    }
+
+    fn point_count(level: &MapLinework) -> usize {
+        level.coastlines.iter().chain(&level.country_borders)
+            .chain(&level.state_borders).map(|line| line.points.len()).sum()
+    }
+
+    #[test]
+    fn bundled_lod_assets_reduce_points_and_restore_original_detail() {
+        let map = load_map_detail();
+        let counts: Vec<usize> = map.simplified.iter().map(point_count).collect();
+        assert!(counts[0] > 0);
+        assert!(counts.windows(2).all(|pair| pair[0] < pair[1]));
+        assert!(counts[3] < point_count(&map.full));
+        assert!(counts[0] * 20 < point_count(&map.full));
+        assert!(std::ptr::eq(map.for_view(256.0, 900.0, 500.0), &map.full));
+        for level in map.simplified.iter().chain(std::iter::once(&map.full)) {
+            for layer in [&level.coastlines, &level.country_borders, &level.state_borders] {
+                assert!(!layer.is_empty());
+                for line in layer {
+                    assert!(line.points.len() >= 2);
+                    assert!(line.points.windows(2).all(|p| (p[1][0] - p[0][0]).abs() <= 180.0));
+                }
+            }
+        }
+    }
+}
