@@ -3,6 +3,8 @@
 mod catalog;
 mod db;
 mod map_data;
+mod mountain_ranges;
+mod color_tags;
 mod map_cluster;
 mod map_distance;
 mod model;
@@ -18,12 +20,12 @@ use eframe::egui::{self, Color32, FontId, RichText, Stroke, TextureHandle, Textu
 use map_data::{country_at, load_map_detail, load_world, CountryShape, MapDetail, MapLine};
 use map_cluster::{cluster_markers, ScreenCluster};
 use map_distance::{compare_origins, distance_km};
-use model::{Fluorescence, NewPhoto, Photo, PhotoMeta, Specimen, SpecimenDraft};
+use model::{ColorTag, Fluorescence, NewPhoto, Photo, PhotoMeta, Specimen, SpecimenDraft};
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-const APP_VERSION: &str = "1.2.25";
+const APP_VERSION: &str = "1.2.27";
 const MAP_FOCUS: Color32 = Color32::from_rgb(195, 255, 65);
 const COLLECTION_MAX_ZOOM: f64 = 256.0;
 const PICKER_MAX_ZOOM: f64 = 24.0;
@@ -82,6 +84,7 @@ struct ExistingPhotoEdit {
 #[derive(Clone, Debug, Default)]
 struct FormState {
     name: String,
+    color_tag: ColorTag,
     variety: String,
     formula: String,
     radioactivity: i32,
@@ -127,6 +130,7 @@ impl FormState {
     fn from_specimen(specimen: &Specimen) -> Self {
         let mut state = Self::blank();
         state.name = specimen.mineral_name.clone();
+        state.color_tag = specimen.color_tag;
         state.variety = specimen.variety.clone().unwrap_or_default();
         state.formula = specimen.chemical_formula.clone().unwrap_or_default();
         state.radioactivity = specimen.radioactivity_level;
@@ -208,6 +212,7 @@ impl FormState {
         }
         Ok(SpecimenDraft {
             mineral_name: self.name.trim().to_string(),
+            color_tag: self.color_tag,
             variety: clean(&self.variety), chemical_formula: clean(&self.formula),
             radioactivity_level: self.radioactivity, toxicity_level: self.toxicity, hygroscopic: self.hygroscopic,
             additional_names: split_lines(&self.additional_names), secondary_minerals: split_lines(&self.secondary_minerals),
@@ -252,6 +257,7 @@ struct FluoDexApp {
     list_sort: String,
     catalog_search: String,
     show_origin_panel: bool,
+    show_mountains: bool,
     origin_group: Option<Vec<i64>>,
     map_zoom: f64,
     map_center: [f64; 2],
@@ -292,7 +298,7 @@ impl FluoDexApp {
             selected_specimen_id: None, form: FormState::blank(), editing_specimen_id: None,
             gallery_search: String::new(), gallery_filter: "All photos".into(),
             list_search: String::new(), list_sort: "ID · newest first".into(),
-            catalog_search: String::new(), show_origin_panel: false, origin_group: None,
+            catalog_search: String::new(), show_origin_panel: false, show_mountains: true, origin_group: None,
             map_zoom: 1.0, map_center: [0.0, 0.0], map_focus_specimen_id: None, picker_open: false,
             picker_point: None, picker_zoom: 1.0, picker_center: [0.0, 0.0], photo_index: 0,
             textures: HashMap::new(), pending_delete: None, status: None,
@@ -307,6 +313,18 @@ impl FluoDexApp {
     }
 
     fn set_status(&mut self, message: String, is_error: bool) { self.status = Some((message, is_error)); }
+
+    fn change_color_tag(&mut self, id: i64, tag: ColorTag) {
+        match self.db.set_color_tag(id, tag) {
+            Ok(()) => {
+                if let Some(specimen) = self.specimens.iter_mut().find(|s| s.id == id) {
+                    specimen.color_tag = tag;
+                }
+                self.status = None;
+            }
+            Err(e) => self.set_status(format!("Could not save color tag: {e}"), true),
+        }
+    }
 
     fn open_specimen(&mut self, id: i64) {
         if self.page != Page::Details { self.details_return_page = self.page; }
@@ -561,6 +579,7 @@ impl FluoDexApp {
         const CARD_HEIGHT: f32 = 300.0;
         const PHOTO_HEIGHT: f32 = 148.0;
         let mut open_specimen_id = None;
+        let mut changed_tag = None;
 
         egui::ScrollArea::vertical()
             .auto_shrink([false, false])
@@ -600,7 +619,7 @@ impl FluoDexApp {
                                 Vec2::new(CARD_WIDTH, card_height),
                                 egui::Layout::top_down(egui::Align::Min),
                                 |card_ui| {
-                                    egui::Frame::group(card_ui.style())
+                                    let frame = egui::Frame::group(card_ui.style())
                                         .fill(CARD)
                                         .inner_margin(egui::Margin::same(10.0))
                                         .show(card_ui, |content| {
@@ -702,6 +721,13 @@ impl FluoDexApp {
                                                 },
                                             );
                                         });
+                                    if let Some(color) = color_tags::color(specimen.color_tag) {
+                                        card_ui.painter().rect_stroke(frame.response.rect.shrink(1.0),
+                                            egui::Rounding::same(6.0), Stroke::new(2.0, color));
+                                        let dot = egui::pos2(frame.response.rect.right() - 12.0, frame.response.rect.top() + 12.0);
+                                        card_ui.painter().circle_filled(dot, 7.0, CARD);
+                                        card_ui.painter().circle_filled(dot, 4.5, color);
+                                    }
                                 },
                             );
 
@@ -717,9 +743,16 @@ impl FluoDexApp {
                                 row_ui.painter().rect_stroke(
                                     rect,
                                     egui::Rounding::same(6.0),
-                                    Stroke::new(1.2_f32, ACCENT),
+                                    Stroke::new(1.2_f32, color_tags::color(specimen.color_tag).unwrap_or(ACCENT)),
                                 );
                             }
+                            response.context_menu(|ui| {
+                                let mut tag = specimen.color_tag;
+                                if color_tags::picker(ui, &mut tag) {
+                                    changed_tag = Some((specimen.id, tag));
+                                    ui.close_menu();
+                                }
+                            });
                             if response.clicked() {
                                 open_specimen_id = Some(specimen.id);
                             }
@@ -729,6 +762,7 @@ impl FluoDexApp {
                 }
             });
 
+        if let Some((id, tag)) = changed_tag { self.change_color_tag(id, tag); }
         if let Some(id) = open_specimen_id {
             self.open_specimen(id);
         }
@@ -756,10 +790,15 @@ impl FluoDexApp {
         ui.label(RichText::new(format!("{} specimens", rows.len())).size(11.0).color(Color32::GRAY));
         egui::ScrollArea::vertical().show(ui, |ui| {
             for specimen in rows {
-                egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
+                let mut frame = egui::Frame::group(ui.style()).fill(CARD);
+                if let Some(color) = color_tags::color(specimen.color_tag) {
+                    frame = frame.stroke(Stroke::new(1.0, color));
+                }
+                frame.show(ui, |ui| {
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
                             ui.horizontal_wrapped(|ui| {
+                                color_tags::dot(ui, specimen.color_tag);
                                 ui.label(RichText::new(&specimen.mineral_name).strong().size(14.0));
                                 risk_icons::draw_risks(ui, specimen.radioactivity_level, specimen.toxicity_level, specimen.hygroscopic);
                             });
@@ -838,6 +877,9 @@ impl FluoDexApp {
             let photo_height_limit = (viewport_height * 0.62).clamp(300.0, 760.0);
             // Allocate independent columns. Resizing a shared horizontal Ui was
             // moving its cursor backwards and placing the info card on the photo.
+            // The info column only edits a local tag. Persist it after both
+            // column closures have finished borrowing their state.
+            let mut tag = specimen.color_tag;
             detail_columns(ui, viewport_height, |ui| {
                     let photo_width = ui.available_width();
                     let photos = &specimen.photos;
@@ -888,6 +930,7 @@ impl FluoDexApp {
                             ui.heading(RichText::new(&specimen.mineral_name).size(19.0));
                             risk_icons::draw_risks(ui, specimen.radioactivity_level, specimen.toxicity_level, specimen.hygroscopic);
                         });
+                        color_tags::picker(ui, &mut tag);
                         if !specimen.additional_names.is_empty() { detail_line(ui, "Additional names", &specimen.additional_names.join(" · ")); }
                         if !specimen.secondary_minerals.is_empty() { detail_line(ui, "Secondary minerals", &specimen.secondary_minerals.join(" · ")); }
                         detail_line(ui, "Specimen ID", &specimen.specimen_code);
@@ -910,6 +953,9 @@ impl FluoDexApp {
                         if let Some(price) = specimen.purchase_price { detail_line(ui, "Purchase price", &format!("{:.2} {}", price, specimen.purchase_currency.as_deref().unwrap_or(""))); }
                     });
             });
+            if tag != specimen.color_tag {
+                self.change_color_tag(specimen.id, tag);
+            }
             ui.add_space(12.0);
             egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
                 ui.heading(RichText::new("Fluorescence observations").size(16.0).strong());
@@ -969,6 +1015,7 @@ impl FluoDexApp {
             .auto_shrink([false, false])
             .show(&mut body_ui, |ui| {
             section_heading(ui, "01  ·  Mineral information");
+            color_tags::picker(ui, &mut self.form.color_tag);
             ui.columns(2, |cols| {
                 input_line(&mut cols[0], "Mineral name *", &mut self.form.name, "Start typing a mineral name...");
                 input_line(&mut cols[1], "Variety", &mut self.form.variety, "Purple Fluorite");
@@ -1210,6 +1257,7 @@ impl FluoDexApp {
             }
             if zoom_button(ui, true).clicked() { self.map_zoom = (self.map_zoom * 1.25).min(COLLECTION_MAX_ZOOM); }
             if zoom_button(ui, false).clicked() { self.map_zoom = (self.map_zoom / 1.25).max(1.0); }
+            ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show schematic mountain ranges");
             if ui.selectable_label(self.show_origin_panel, "Collection origins").clicked() {
                 self.show_origin_panel = !self.show_origin_panel;
                 self.origin_group = None;
@@ -1227,6 +1275,9 @@ impl FluoDexApp {
             ui.painter().circle_filled(mixed_dot.center(), 5.0, Color32::from_rgb(89, 190, 188));
             ui.label(RichText::new("Mixed group").size(10.0).color(Color32::GRAY));
             ui.label(RichText::new("Number = specimen count").size(10.0).color(Color32::GRAY));
+            if self.show_mountains {
+                mountain_ranges::legend(ui);
+            }
             if self.map_focus_specimen_id.is_some() {
                 let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
                 ui.painter().circle_stroke(dot.center(), 4.5, Stroke::new(2.0_f32, MAP_FOCUS));
@@ -1319,7 +1370,7 @@ impl FluoDexApp {
         let map_height = map_area.height().max(1.0);
         let result = draw_map_canvas(
             &mut map_ui, &self.map_detail, &self.map_background,
-            &markers, self.map_zoom, self.map_center, map_height, true, self.map_focus_specimen_id,
+            &markers, self.map_zoom, self.map_center, map_height, true, self.map_focus_specimen_id, self.show_mountains,
         );
         if !pointer_over_overlay && result.wheel.abs() > 0.01 {
             self.map_zoom = (self.map_zoom * (1.0 + result.wheel as f64 * 0.0015)).clamp(1.0, COLLECTION_MAX_ZOOM);
@@ -1494,6 +1545,7 @@ impl FluoDexApp {
                     self.picker_zoom = 1.0;
                     self.picker_center = [0.0, 0.0];
                 }
+                ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show schematic mountain ranges");
                 self.picker_center = clamp_picker_center(self.picker_center, self.picker_zoom);
                 if let Some((lat,lon,country)) = &self.picker_point {
                     ui.label(format!("Selected: {lat:.6}, {lon:.6} · {}", country.as_deref().unwrap_or("Country not detected")));
@@ -1501,7 +1553,7 @@ impl FluoDexApp {
             });
             let picker_width = ui.available_width().max(320.0);
             let height = (ui.available_height() - 90.0).clamp(250.0, 650.0).min(picker_width / 1.7).max(250.0);
-            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None);
+            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None, self.show_mountains);
             if result.drag.length_sq() > 0.0 {
                 self.picker_center = pan_picker_center(self.picker_center, self.picker_zoom, result.map_rect, result.drag);
                 ctx.request_repaint();
@@ -1652,6 +1704,7 @@ fn draw_map_canvas(
     height: f32,
     allow_drag: bool,
     focus_specimen_id: Option<i64>,
+    show_mountains: bool,
 ) -> MapDrawResult {
     let width = ui.available_width().max(1.0);
     let size = Vec2::new(width, height);
@@ -1712,6 +1765,10 @@ fn draw_map_canvas(
         Stroke::new(0.8_f32, Color32::from_rgb(101, 119, 140)));
     draw_map_lines(&clip, &linework.coastlines, map_rect, zoom, center,
         Stroke::new(1.05_f32, Color32::from_rgb(151, 170, 190)));
+
+    if show_mountains {
+        mountain_ranges::draw(&clip, map_rect, zoom, center);
+    }
 
     // Cluster in the current viewport, not by a fixed geographic distance.
     // Panning, zooming and window resizing all rebuild the visible groups.

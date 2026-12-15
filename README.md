@@ -22,3 +22,12 @@ Features
     Dashboard — overview of the collection, including specimen and photograph statistics.
     
     Local Storage — collection data and photographs are stored locally, without requiring cloud services.
+
+### New in 1.2.27
+
+- Fixed Rust borrow error E0499 in specimen details by saving color-tag changes after both detail columns have been drawn.
+
+### New in 1.2.26
+
+- **Personal color tags:** open a specimen to select one of seven Finder-style color dots, or right-click its Gallery card. Clicking the active color again or choosing **Clear** removes the tag. Tags are also available in the add/edit form. Gallery cards display a matching colored border and dot; List rows display the color too. Tags are saved per specimen in the local database and are independent of UV fluorescence colors in the reference Catalog. Existing specimens start without a tag.
+- **Mountain ranges:** enable or disable **Mountains** in the collection map or origin picker. The offline overlay shows generalized ridge axes and mountain symbols for major mountain ranges, with labels appearing as zoom increases. These are schematic approximations, not elevation data or precise range boundaries.

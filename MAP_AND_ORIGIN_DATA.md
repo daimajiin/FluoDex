@@ -45,3 +45,7 @@ The Rust version opens the existing SQLite database in `Documents/FluoDex/databa
 ## Map data sources and licenses
 
 The country lookup outlines are derived from Natural Earth 1:110m Admin 0 countries, which Natural Earth places in the public domain. The detailed display linework is derived from the intermediate-resolution datasets distributed with Matplotlib Basemap data 2.0.0 (countries, GSHHS coastlines, and state boundaries). These linework assets were simplified slightly and converted to compact FluoDex binary files. The Basemap data package is licensed under LGPL-3.0-or-later; license texts and attribution are included in `assets/licenses/` and `assets/MAP_DATA_ATTRIBUTION.md`.
+
+### Schematic mountain ranges (1.2.26)
+
+The `src/mountain_ranges.rs` module contains hand-generalized longitude/latitude axes for major mountain systems worldwide. It is an optional offline visual overlay, not a terrain/elevation dataset or a source for locality coordinates. The map and origin picker share the Mountains switch. Range labels are zoom-dependent; specimen markers remain above the overlay and retain their original interaction behavior.

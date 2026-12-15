@@ -1,4 +1,4 @@
-use crate::model::{Fluorescence, Locality, NewPhoto, Photo, PhotoMeta, Specimen, SpecimenDraft};
+use crate::model::{ColorTag, Fluorescence, Locality, NewPhoto, Photo, PhotoMeta, Specimen, SpecimenDraft};
 use anyhow::{anyhow, bail, Context, Result};
 use image::{imageops::FilterType, ExtendedColorType, ImageEncoder};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
@@ -55,6 +55,7 @@ impl Database {
                 id INTEGER PRIMARY KEY,
                 specimen_code VARCHAR(30) NOT NULL UNIQUE,
                 mineral_name VARCHAR(255) NOT NULL,
+                color_tag INTEGER NOT NULL DEFAULT 0 CHECK(color_tag BETWEEN 0 AND 7),
                 variety VARCHAR(255),
                 chemical_formula VARCHAR(255),
                 radioactivity_level INTEGER NOT NULL DEFAULT 0,
@@ -113,6 +114,7 @@ impl Database {
         // Add columns to databases created by earlier FluoDex/FluoroVault releases.
         let had_location_level = self.column_exists("localities", "location_level")?;
         for (table, column, definition) in [
+            ("specimens", "color_tag", "INTEGER NOT NULL DEFAULT 0 CHECK(color_tag BETWEEN 0 AND 7)"),
             ("specimens", "radioactivity_level", "INTEGER NOT NULL DEFAULT 0"),
             ("specimens", "toxicity_level", "INTEGER NOT NULL DEFAULT 0"),
             ("specimens", "hygroscopic", "BOOLEAN NOT NULL DEFAULT 0"),
@@ -195,7 +197,7 @@ impl Database {
                         s.weight_grams, s.length_mm, s.width_mm, s.height_mm, s.description,
                         COALESCE(s.created_at,''), COALESCE(s.updated_at,''),
                         l.id, l.name, l.country, l.region, l.latitude, l.longitude,
-                        COALESCE(l.location_level,'unknown')
+                        COALESCE(l.location_level,'unknown'), COALESCE(s.color_tag,0)
                  FROM specimens s LEFT JOIN localities l ON l.id = s.locality_id
                  ORDER BY s.id DESC"
             )?;
@@ -213,6 +215,7 @@ impl Database {
                 Ok(Specimen {
                     id: r.get(0)?, specimen_code: r.get(1)?, mineral_name: r.get(2)?,
                     variety: r.get(3)?, chemical_formula: r.get(4)?,
+                    color_tag: ColorTag::from_code(r.get(26)?),
                     radioactivity_level: r.get(5)?, toxicity_level: r.get(6)?, hygroscopic: r.get::<_, i64>(7)? != 0,
                     acquisition_date: r.get(8)?, acquisition_source: r.get(9)?,
                     purchase_price: r.get(10)?, purchase_currency: r.get(11)?,
@@ -269,13 +272,13 @@ impl Database {
                 "INSERT INTO specimens (specimen_code, mineral_name, variety, chemical_formula,
                  radioactivity_level, toxicity_level, hygroscopic, locality_id, acquisition_date,
                  acquisition_source, purchase_price, purchase_currency, weight_grams, length_mm,
-                 width_mm, height_mm, description, created_at, updated_at)
-                 VALUES ('PENDING', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
+                 width_mm, height_mm, description, color_tag, created_at, updated_at)
+                 VALUES ('PENDING', ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)",
                 params![draft.mineral_name.trim(), draft.variety, draft.chemical_formula,
                     draft.radioactivity_level, draft.toxicity_level, draft.hygroscopic as i32,
                     locality_id, draft.acquisition_date, draft.acquisition_source,
                     draft.purchase_price, draft.purchase_currency, draft.weight_grams,
-                    draft.length_mm, draft.width_mm, draft.height_mm, draft.description],
+                    draft.length_mm, draft.width_mm, draft.height_mm, draft.description, draft.color_tag as i32],
             )?;
             let id = tx.last_insert_rowid();
             let code = format!("FL-{id:06}");
@@ -335,12 +338,12 @@ impl Database {
                  radioactivity_level=?4, toxicity_level=?5, hygroscopic=?6, locality_id=?7,
                  acquisition_date=?8, acquisition_source=?9, purchase_price=?10, purchase_currency=?11,
                  weight_grams=?12, length_mm=?13, width_mm=?14, height_mm=?15, description=?16,
-                 updated_at=CURRENT_TIMESTAMP WHERE id=?17",
+                 color_tag=?17, updated_at=CURRENT_TIMESTAMP WHERE id=?18",
                 params![draft.mineral_name.trim(), draft.variety, draft.chemical_formula,
                     draft.radioactivity_level, draft.toxicity_level, draft.hygroscopic as i32,
                     locality_id, draft.acquisition_date, draft.acquisition_source,
                     draft.purchase_price, draft.purchase_currency, draft.weight_grams,
-                    draft.length_mm, draft.width_mm, draft.height_mm, draft.description, specimen_id],
+                    draft.length_mm, draft.width_mm, draft.height_mm, draft.description, draft.color_tag as i32, specimen_id],
             )?;
 
             tx.execute("DELETE FROM secondary_minerals WHERE specimen_id=?1", [specimen_id])?;
@@ -431,6 +434,16 @@ impl Database {
             }
         }
         result
+    }
+
+    /// Update just the personal tag without rewriting specimen details or photos.
+    pub fn set_color_tag(&self, specimen_id: i64, tag: ColorTag) -> Result<()> {
+        let count = self.conn.execute(
+            "UPDATE specimens SET color_tag=?1, updated_at=CURRENT_TIMESTAMP WHERE id=?2",
+            params![tag as i32, specimen_id],
+        )?;
+        if count == 0 { bail!("Specimen not found"); }
+        Ok(())
     }
 
     pub fn delete_specimen(&mut self, specimen_id: i64) -> Result<(String, bool)> {
@@ -712,4 +725,73 @@ pub fn format_number(value: f64) -> String {
 fn wavelength_sort_key(value: &str) -> (u8, f64) {
     if let Some(raw) = value.strip_suffix(" nm") { (0, raw.parse::<f64>().unwrap_or(0.0)) }
     else if value == "Normal" { (1, 0.0) } else { (2, 0.0) }
+}
+
+#[cfg(test)]
+mod color_tag_tests {
+    use super::*;
+
+    struct TestDatabase {
+        db: Database,
+        root: PathBuf,
+    }
+
+    impl TestDatabase {
+        fn new() -> Self {
+            let root = std::env::temp_dir().join(format!("fluodex-tags-{}", Uuid::new_v4()));
+            let specimens_dir = root.join("specimens");
+            fs::create_dir_all(&specimens_dir).unwrap();
+            let database_path = root.join("collection.sqlite");
+            let conn = Connection::open_in_memory().unwrap();
+            conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+            let mut db = Database { conn, data_dir: root.clone(), specimens_dir, database_path };
+            db.initialize_schema().unwrap();
+            Self { db, root }
+        }
+    }
+
+    impl Drop for TestDatabase {
+        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.root); }
+    }
+
+    #[test]
+    fn migration_preserves_existing_specimens_and_defaults_to_no_tag() {
+        let mut fixture = TestDatabase::new();
+        let db = &mut fixture.db;
+        db.conn.execute_batch("ALTER TABLE specimens DROP COLUMN color_tag;
+            INSERT INTO specimens (id, specimen_code, mineral_name, description)
+            VALUES (1, 'FL-000001', 'Fluorite', 'Original notes');").unwrap();
+        db.initialize_schema().unwrap();
+        let specimens = db.load_specimens().unwrap();
+        assert_eq!(specimens[0].color_tag, ColorTag::None);
+        assert_eq!(specimens[0].description.as_deref(), Some("Original notes"));
+        db.set_color_tag(1, ColorTag::Yellow).unwrap();
+        db.initialize_schema().unwrap(); // Reopening never resets tags.
+        assert_eq!(db.load_specimens().unwrap()[0].color_tag, ColorTag::Yellow);
+    }
+
+    #[test]
+    fn tag_round_trip_through_create_edit_and_quick_clear() {
+        let mut fixture = TestDatabase::new();
+        let db = &mut fixture.db;
+        let mut draft = SpecimenDraft {
+            mineral_name: "Calcite".into(), color_tag: ColorTag::Red,
+            description: Some("Keep these notes".into()), ..Default::default()
+        };
+        db.create_specimen(&draft).unwrap();
+        let item = db.load_specimens().unwrap().remove(0);
+        assert_eq!(item.color_tag, ColorTag::Red);
+        draft.color_tag = ColorTag::Purple;
+        db.update_specimen(item.id, &draft, &HashMap::new(), &HashSet::new(), None).unwrap();
+        assert_eq!(db.load_specimens().unwrap()[0].color_tag, ColorTag::Purple);
+        for tag in ColorTag::COLORS {
+            db.set_color_tag(item.id, tag).unwrap();
+            assert_eq!(db.load_specimens().unwrap()[0].color_tag, tag);
+        }
+        db.set_color_tag(item.id, ColorTag::None).unwrap();
+        let item = db.load_specimens().unwrap().remove(0);
+        assert_eq!(item.color_tag, ColorTag::None);
+        assert_eq!(item.description.as_deref(), Some("Keep these notes"));
+        assert!(db.set_color_tag(-1, ColorTag::Blue).is_err());
+    }
 }
