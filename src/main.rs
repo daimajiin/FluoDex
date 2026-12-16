@@ -1,5 +1,6 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
+mod app_settings;
 mod catalog;
 mod db;
 mod map_data;
@@ -13,16 +14,17 @@ mod collection_cost;
 mod collection_weight;
 mod risk_icons;
 
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, Context, Result};
+use app_settings::{same_location, AppSettings};
 use catalog::{color_hex, load_catalog, MineralEntry};
-use db::{format_number, Database};
+use db::{format_number, CollectionMode, Database};
 use eframe::egui::{self, Color32, FontId, RichText, Stroke, TextureHandle, TextureOptions, Vec2};
 use map_data::{country_at, load_map_detail, load_world, CountryShape, MapDetail, MapLine};
 use map_cluster::{cluster_markers, ScreenCluster};
 use map_distance::{compare_origins, distance_km};
 use model::{ColorTag, Fluorescence, NewPhoto, Photo, PhotoMeta, Specimen, SpecimenDraft};
 use std::collections::{HashMap, HashSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -34,7 +36,15 @@ const BG: Color32 = Color32::from_rgb(17, 19, 24);
 const CARD: Color32 = Color32::from_rgb(27, 32, 41);
 
 fn main() -> eframe::Result<()> {
-    let db = Database::open().expect("Could not initialize FluoDex database");
+    let settings_path = match app_settings::settings_path() {
+        Ok(path) => path,
+        Err(error) => {
+            eprintln!("{error:#}");
+            rfd::MessageDialog::new().set_title("FluoDex")
+                .set_description(format!("{error:#}")).set_level(rfd::MessageLevel::Error).show();
+            return Ok(());
+        }
+    };
     let icon = image::load_from_memory(include_bytes!("../assets/app.png"))
         .expect("Invalid embedded FluoDex icon")
         .into_rgba8();
@@ -45,16 +55,15 @@ fn main() -> eframe::Result<()> {
             .with_icon(icon)
             .with_inner_size([1200.0, 800.0])
             .with_min_inner_size([950.0, 650.0]),
-        // eframe restores native window geometry from this file on the next launch.
-        // Store it separately from the collection database and source/build folder.
+        // Preferences and native window geometry are independent of collections.
         persist_window: true,
-        persistence_path: Some(db.data_dir.join("window_state.ron")),
+        persistence_path: Some(settings_path.with_file_name("window_state.ron")),
         ..Default::default()
     };
     eframe::run_native(
         "FluoDex",
         options,
-        Box::new(move |cc| Ok(Box::new(FluoDexApp::new(cc, db)))),
+        Box::new(move |cc| Ok(Box::new(DesktopApp::start(&cc.egui_ctx, settings_path)))),
     )
 }
 
@@ -239,6 +248,191 @@ struct MapMarker {
 }
 struct MapDrawResult { clicked_geo: Option<(f64, f64)>, clicked_marker: Option<Vec<i64>>, drag: Vec2, wheel: f32, map_rect: egui::Rect }
 
+// Opening a candidate is transactional at the application level: neither the
+// live connection nor the saved active path changes until it opens and loads.
+fn prepare_collection(root: &Path, mode: CollectionMode, settings: &AppSettings,
+    settings_path: &Path) -> Result<(Database, Vec<Specimen>, AppSettings)> {
+    // Keep independently managed collection roots separate. In particular,
+    // a new database must not end up inside another collection's specimen
+    // folder, which can later be removed when its specimen is deleted.
+    let candidate = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
+    for known in settings.active_collection.iter().chain(settings.recent_collections.iter()) {
+        if same_location(known, root) { continue; }
+        let existing = known.canonicalize().unwrap_or_else(|_| known.clone());
+        if candidate.starts_with(&existing) || existing.starts_with(&candidate) {
+            return Err(anyhow!("Choose a separate collection folder, not a parent or child of {}", known.display()));
+        }
+    }
+    let db = Database::open_collection(root, mode)?;
+    let specimens = db.load_specimens().context("Reading the selected collection")?;
+    let mut next = settings.clone();
+    next.select_collection(&db.data_dir);
+    next.save(settings_path)?;
+    Ok((db, specimens, next))
+}
+
+fn choose_collection_folder(mode: CollectionMode, start: Option<&Path>) -> Option<PathBuf> {
+    let title = match mode {
+        CollectionMode::Existing => "Choose a FluoDex collection folder",
+        CollectionMode::New => "Choose an empty folder for a new collection",
+    };
+    let mut dialog = rfd::FileDialog::new().set_title(title);
+    if let Some(dir) = start.filter(|dir| dir.is_dir()) {
+        dialog = dialog.set_directory(dir);
+    }
+    let chosen = dialog.pick_folder()?;
+    // Accept the database subfolder too, but always use its collection root
+    // so relative specimen photograph paths resolve correctly.
+    if mode == CollectionMode::Existing
+        && chosen.file_name().and_then(|v| v.to_str()) == Some("database")
+        && chosen.join("collection.sqlite").is_file()
+    {
+        return chosen.parent().map(Path::to_path_buf);
+    }
+    Some(chosen)
+}
+
+fn default_collection_choice() -> Result<(PathBuf, CollectionMode)> {
+    let root = Database::default_data_dir()?;
+    let mode = if root.join("database/collection.sqlite").is_file() {
+        CollectionMode::Existing
+    } else {
+        CollectionMode::New
+    };
+    Ok((root, mode))
+}
+
+// Use an in-app confirmation instead of a native message dialog (on Linux
+// rfd's message backend may require the optional zenity executable).
+fn collection_confirmation(ui: &mut egui::Ui, pending: &mut Option<(PathBuf, CollectionMode)>,
+    has_current: bool) -> Option<(PathBuf, CollectionMode)> {
+    let (root, mode) = pending.as_ref()?;
+    let mut confirmed = false;
+    let mut cancelled = false;
+    egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
+        ui.label(RichText::new(if *mode == CollectionMode::New {
+            "Create a new, empty collection?"
+        } else { "Open this collection?" }).strong());
+        ui.label(root.display().to_string());
+        ui.label("No existing collection or photographs will be moved, copied or replaced.");
+        if has_current { ui.label("Unsaved form edits will be discarded."); }
+        ui.horizontal(|ui| {
+            if ui.button(if *mode == CollectionMode::New { "Create collection" } else { "Open collection" }).clicked() {
+                confirmed = true;
+            }
+            if ui.button("Cancel").clicked() { cancelled = true; }
+        });
+    });
+    if cancelled { *pending = None; }
+    if confirmed { pending.take() } else { None }
+}
+
+fn apply_visuals(ctx: &egui::Context) {
+        let mut visuals = egui::Visuals::dark();
+        visuals.panel_fill = BG;
+        visuals.window_fill = CARD;
+        visuals.widgets.noninteractive.bg_fill = CARD;
+        visuals.widgets.inactive.bg_fill = Color32::from_rgb(37, 43, 54);
+        visuals.widgets.hovered.bg_fill = Color32::from_rgb(48, 43, 75);
+        visuals.widgets.active.bg_fill = Color32::from_rgb(64, 56, 100);
+        visuals.selection.bg_fill = ACCENT;
+        visuals.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
+        ctx.set_visuals(visuals);
+}
+
+// If a stored collection is unavailable (for example a disconnected disk),
+// show a recovery screen instead of silently creating another database.
+enum DesktopApp {
+    Running(Box<FluoDexApp>),
+    Recovery { settings: AppSettings, settings_path: PathBuf, error: String, pending: Option<(PathBuf, CollectionMode)> },
+}
+
+impl DesktopApp {
+    fn start(ctx: &egui::Context, settings_path: PathBuf) -> Self {
+        apply_visuals(ctx);
+        let settings = match AppSettings::load(&settings_path) {
+            Ok(settings) => settings,
+            Err(error) => return Self::Recovery {
+                settings: AppSettings::default(), settings_path,
+                error: format!("{error:#}"), pending: None,
+            },
+        };
+        let initial = match &settings.active_collection {
+            Some(root) => Database::open_collection(root, CollectionMode::Existing),
+            None => Database::open_default(),
+        }.and_then(|db| {
+            let specimens = db.load_specimens().context("Reading the selected collection")?;
+            Ok((db, specimens))
+        });
+        match initial {
+            Ok((db, specimens)) => {
+                let mut next = settings.clone();
+                next.select_collection(&db.data_dir);
+                let warning = if next != settings {
+                    next.save(&settings_path).err().map(|e| (format!("Could not save preferences: {e:#}"), true))
+                } else { None };
+                Self::Running(Box::new(FluoDexApp::new(ctx, db, specimens, next, settings_path, warning)))
+            }
+            Err(error) => Self::Recovery { settings, settings_path, error: format!("{error:#}"), pending: None },
+        }
+    }
+}
+
+impl eframe::App for DesktopApp {
+    fn persist_egui_memory(&self) -> bool { false }
+
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if let Self::Running(app) = self {
+            eframe::App::update(app.as_mut(), ctx, frame);
+            return;
+        }
+        let Self::Recovery { settings, settings_path, error, pending } = self else { return; };
+        let mut choice = None;
+        let mut confirmed = None;
+        egui::CentralPanel::default().frame(egui::Frame::none().fill(BG).inner_margin(egui::Margin::same(30.0))).show(ctx, |ui| {
+            ui.heading("Open a FluoDex collection");
+            ui.add_space(12.0);
+            ui.label(RichText::new("The last collection could not be opened. No new database has been substituted.").color(Color32::from_rgb(255,145,145)));
+            if let Some(root) = &settings.active_collection { ui.label(root.display().to_string()); }
+            ui.label(RichText::new(error.as_str()).color(Color32::GRAY));
+            ui.add_space(16.0);
+            ui.horizontal_wrapped(|ui| {
+                if ui.button("Open existing collection…").clicked() {
+                    choice = choose_collection_folder(CollectionMode::Existing, None).map(|p| (p, CollectionMode::Existing));
+                }
+                if ui.button("Create new collection…").clicked() {
+                    choice = choose_collection_folder(CollectionMode::New, None).map(|p| (p, CollectionMode::New));
+                }
+                if ui.button("Use default folder").clicked() {
+                    match default_collection_choice() {
+                        Ok(value) => choice = Some(value),
+                        Err(e) => *error = format!("{e:#}"),
+                    }
+                }
+            });
+            if let Some(root) = &settings.active_collection {
+                if ui.button("Retry last collection").clicked() {
+                    choice = Some((root.clone(), CollectionMode::Existing));
+                }
+            }
+            ui.add_space(8.0);
+            ui.label("An existing collection folder contains database/collection.sqlite and specimens/. A new collection needs an empty folder.");
+            if let Some(value) = choice.take() { *pending = Some(value); }
+            ui.add_space(12.0);
+            confirmed = collection_confirmation(ui, pending, false);
+        });
+        if let Some((root, mode)) = confirmed {
+            match prepare_collection(&root, mode, settings, settings_path) {
+                Ok((db, specimens, next)) => {
+                    let path = settings_path.clone();
+                    *self = Self::Running(Box::new(FluoDexApp::new(ctx, db, specimens, next, path, None)));
+                }
+                Err(e) => *error = format!("{e:#}"),
+            }
+        }
+    }
+}
+
 struct FluoDexApp {
     db: Database,
     specimens: Vec<Specimen>,
@@ -258,7 +452,9 @@ struct FluoDexApp {
     list_sort: String,
     catalog_search: String,
     show_origin_panel: bool,
-    show_mountains: bool,
+    settings: AppSettings,
+    settings_path: PathBuf,
+    pending_collection: Option<(PathBuf, CollectionMode)>,
     origin_group: Option<Vec<i64>>,
     map_zoom: f64,
     map_center: [f64; 2],
@@ -274,25 +470,15 @@ struct FluoDexApp {
 }
 
 impl FluoDexApp {
-    fn new(cc: &eframe::CreationContext<'_>, db: Database) -> Self {
-        let mut visuals = egui::Visuals::dark();
-        visuals.panel_fill = BG;
-        visuals.window_fill = CARD;
-        visuals.widgets.noninteractive.bg_fill = CARD;
-        visuals.widgets.inactive.bg_fill = Color32::from_rgb(37, 43, 54);
-        visuals.widgets.hovered.bg_fill = Color32::from_rgb(48, 43, 75);
-        visuals.widgets.active.bg_fill = Color32::from_rgb(64, 56, 100);
-        visuals.selection.bg_fill = ACCENT;
-        visuals.selection.stroke = Stroke::new(1.0_f32, Color32::WHITE);
-        cc.egui_ctx.set_visuals(visuals);
+    fn new(ctx: &egui::Context, db: Database, specimens: Vec<Specimen>,
+        settings: AppSettings, settings_path: PathBuf, status: Option<(String, bool)>) -> Self {
         let background_image = image::load_from_memory(include_bytes!("../assets/world_land_background.png"))
             .expect("Bundled offline map background is valid")
             .to_rgba8();
         let background_size = [background_image.width() as usize, background_image.height() as usize];
         let background_color = egui::ColorImage::from_rgba_unmultiplied(background_size, background_image.as_raw());
-        let map_background = cc.egui_ctx.load_texture("offline_map_background", background_color, TextureOptions::LINEAR);
-        let map_mountains = mountain_ranges::MountainLayer::load(&cc.egui_ctx);
-        let specimens = db.load_specimens().unwrap_or_default();
+        let map_background = ctx.load_texture("offline_map_background", background_color, TextureOptions::LINEAR);
+        let map_mountains = mountain_ranges::MountainLayer::load(ctx);
         let _ = db.ensure_thumbnails();
         Self {
             db, specimens, countries: load_world(), map_detail: load_map_detail(), map_background, map_mountains, catalog: load_catalog(),
@@ -300,10 +486,10 @@ impl FluoDexApp {
             selected_specimen_id: None, form: FormState::blank(), editing_specimen_id: None,
             gallery_search: String::new(), gallery_filter: "All photos".into(),
             list_search: String::new(), list_sort: "ID · newest first".into(),
-            catalog_search: String::new(), show_origin_panel: false, show_mountains: true, origin_group: None,
+            catalog_search: String::new(), show_origin_panel: false, settings, settings_path, pending_collection: None, origin_group: None,
             map_zoom: 1.0, map_center: [0.0, 0.0], map_focus_specimen_id: None, picker_open: false,
             picker_point: None, picker_zoom: 1.0, picker_center: [0.0, 0.0], photo_index: 0,
-            textures: HashMap::new(), pending_delete: None, status: None,
+            textures: HashMap::new(), pending_delete: None, status,
         }
     }
 
@@ -315,6 +501,57 @@ impl FluoDexApp {
     }
 
     fn set_status(&mut self, message: String, is_error: bool) { self.status = Some((message, is_error)); }
+
+    fn mountains_checkbox(&mut self, ui: &mut egui::Ui) {
+        let mut visible = self.settings.show_mountains;
+        if ui.checkbox(&mut visible, "Mountains").on_hover_text("Show terrain-derived mountains and hills").changed() {
+            let mut next = self.settings.clone();
+            next.show_mountains = visible;
+            match next.save(&self.settings_path) {
+                Ok(()) => self.settings = next,
+                Err(error) => self.set_status(format!("Could not save map preference: {error:#}"), true),
+            }
+        }
+    }
+
+    fn switch_collection(&mut self, root: PathBuf, mode: CollectionMode) {
+        if mode == CollectionMode::Existing && same_location(&self.db.data_dir, &root) {
+            self.set_status("This collection is already open.".into(), false);
+            return;
+        }
+        match prepare_collection(&root, mode, &self.settings, &self.settings_path) {
+            Ok((database, specimens, next)) => {
+                // Invalidate every collection-local ID, draft, marker, photo
+                // and cached texture. A previous ID can exist in the new DB.
+                self.db = database;
+                self.specimens = specimens;
+                self.settings = next;
+                self.textures.clear();
+                self.selected_specimen_id = None;
+                self.editing_specimen_id = None;
+                self.form = FormState::blank();
+                self.pending_delete = None;
+                self.photo_index = 0;
+                self.origin_group = None;
+                self.map_focus_specimen_id = None;
+                self.map_zoom = 1.0;
+                self.map_center = [0.0, 0.0];
+                self.show_origin_panel = false;
+                self.picker_open = false;
+                self.picker_point = None;
+                self.picker_zoom = 1.0;
+                self.picker_center = [0.0, 0.0];
+                self.details_return_page = Page::Gallery;
+                self.gallery_search.clear();
+                self.gallery_filter = "All photos".into();
+                self.list_search.clear();
+                self.page = Page::Settings;
+                let _ = self.db.ensure_thumbnails();
+                self.set_status(format!("Collection opened · {} specimens", self.specimens.len()), false);
+            }
+            Err(e) => self.set_status(format!("Could not change collection: {e:#}. The current collection remains open."), true),
+        }
+    }
 
     fn change_color_tag(&mut self, id: i64, tag: ColorTag) {
         match self.db.set_color_tag(id, tag) {
@@ -1259,7 +1496,7 @@ impl FluoDexApp {
             }
             if zoom_button(ui, true).clicked() { self.map_zoom = (self.map_zoom * 1.25).min(COLLECTION_MAX_ZOOM); }
             if zoom_button(ui, false).clicked() { self.map_zoom = (self.map_zoom / 1.25).max(1.0); }
-            ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show terrain-derived mountains and hills");
+            self.mountains_checkbox(ui);
             if ui.selectable_label(self.show_origin_panel, "Collection origins").clicked() {
                 self.show_origin_panel = !self.show_origin_panel;
                 self.origin_group = None;
@@ -1277,7 +1514,7 @@ impl FluoDexApp {
             ui.painter().circle_filled(mixed_dot.center(), 5.0, Color32::from_rgb(89, 190, 188));
             ui.label(RichText::new("Mixed group").size(10.0).color(Color32::GRAY));
             ui.label(RichText::new("Number = specimen count").size(10.0).color(Color32::GRAY));
-            if self.show_mountains {
+            if self.settings.show_mountains {
                 self.map_mountains.legend(ui);
             }
             if self.map_focus_specimen_id.is_some() {
@@ -1372,7 +1609,7 @@ impl FluoDexApp {
         let map_height = map_area.height().max(1.0);
         let result = draw_map_canvas(
             &mut map_ui, &self.map_detail, &self.map_background,
-            &markers, self.map_zoom, self.map_center, map_height, true, self.map_focus_specimen_id, self.show_mountains.then_some(&self.map_mountains),
+            &markers, self.map_zoom, self.map_center, map_height, true, self.map_focus_specimen_id, self.settings.show_mountains.then_some(&self.map_mountains),
         );
         if !pointer_over_overlay && result.wheel.abs() > 0.01 {
             self.map_zoom = (self.map_zoom * (1.0 + result.wheel as f64 * 0.0015)).clamp(1.0, COLLECTION_MAX_ZOOM);
@@ -1514,24 +1751,66 @@ impl FluoDexApp {
     fn draw_settings(&mut self, ui: &mut egui::Ui) {
         ui.heading(RichText::new("Settings").size(26.0).strong());
         ui.add_space(12.0);
-        egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
-            ui.label(RichText::new("DATA STORAGE").size(10.0).strong().color(ACCENT));
-            ui.label("FluoDex keeps the database, photographs, backups and logs in your Documents folder.");
-            ui.add_space(6.0);
-            ui.label(self.db.data_dir.display().to_string());
-            ui.label(RichText::new(format!("Database: {}", self.db.database_path.display())).size(10.0).color(Color32::GRAY));
-            if ui.button("Open FluoDex data folder").clicked() {
-                if let Err(e) = open::that(&self.db.data_dir) { self.set_status(format!("Could not open folder: {e}"), true); }
+        let mut choice = None;
+        let mut confirmed = None;
+        egui::ScrollArea::vertical().id_salt("settings_scroll").auto_shrink([false,false]).show(ui, |ui| {
+            egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
+                ui.label(RichText::new("DATA STORAGE").size(10.0).strong().color(ACCENT));
+                ui.label("Active collection");
+                ui.label(RichText::new(self.db.data_dir.display().to_string()).strong());
+                ui.label(RichText::new(format!("Database: {}", self.db.database_path.display())).size(11.0).color(Color32::GRAY));
+                ui.add_space(8.0);
+                ui.horizontal_wrapped(|ui| {
+                    if ui.button("Open existing collection…").clicked() {
+                        choice = choose_collection_folder(CollectionMode::Existing, self.db.data_dir.parent()).map(|p| (p, CollectionMode::Existing));
+                    }
+                    if ui.button("Create new collection…").clicked() {
+                        choice = choose_collection_folder(CollectionMode::New, self.db.data_dir.parent()).map(|p| (p, CollectionMode::New));
+                    }
+                    if ui.button("Use default folder").clicked() {
+                        match default_collection_choice() {
+                            Ok(value) => choice = Some(value),
+                            Err(e) => self.set_status(format!("{e:#}"), true),
+                        }
+                    }
+                    if ui.button("Open FluoDex data folder").clicked() {
+                        if let Err(e) = open::that(&self.db.data_dir) { self.set_status(format!("Could not open folder: {e}"), true); }
+                    }
+                });
+                ui.label(RichText::new("Choose a collection folder containing database/collection.sqlite, or an empty folder for a new collection. Nothing is copied or moved.").size(11.0).color(Color32::GRAY));
+                let recent = self.settings.recent_collections.clone();
+                if recent.iter().any(|root| !same_location(root, &self.db.data_dir)) {
+                    ui.add_space(10.0);
+                    ui.label(RichText::new("Recent collections").strong());
+                    for root in recent {
+                        if same_location(&root, &self.db.data_dir) { continue; }
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.small_button("Open").clicked() { choice = Some((root.clone(), CollectionMode::Existing)); }
+                            ui.label(root.display().to_string());
+                        });
+                    }
+                }
+            });
+            if let Some(value) = choice.take() { self.pending_collection = Some(value); }
+            if self.pending_collection.is_some() {
+                ui.add_space(10.0);
+                confirmed = collection_confirmation(ui, &mut self.pending_collection, true);
             }
+            ui.add_space(12.0);
+            egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
+                ui.label(RichText::new("MAP").size(10.0).strong().color(ACCENT));
+                self.mountains_checkbox(ui);
+            });
+            ui.add_space(12.0);
+            egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
+                ui.label(RichText::new("ABOUT").size(10.0).strong().color(ACCENT));
+                ui.heading("FluoDex");
+                ui.label(format!("Version {APP_VERSION} · Rust desktop edition"));
+                ui.label("Offline mineral and fluorescence specimen collection.");
+                ui.label("The bundled offline map includes detailed coastlines, national borders, regional boundaries. Numbered markers show specimen counts; country-only origins use approximate country-center markers.");
+            });
         });
-        ui.add_space(12.0);
-        egui::Frame::group(ui.style()).fill(CARD).show(ui, |ui| {
-            ui.label(RichText::new("ABOUT").size(10.0).strong().color(ACCENT));
-            ui.heading("FluoDex");
-            ui.label(format!("Version {APP_VERSION} · Rust desktop edition"));
-            ui.label("Offline mineral and fluorescence specimen collection.");
-            ui.label("The bundled offline map includes detailed coastlines, national borders, regional boundaries. Numbered markers show specimen counts; country-only origins use approximate country-center markers.");
-        });
+        if let Some((root, mode)) = confirmed { self.switch_collection(root, mode); }
     }
 
     fn draw_location_picker(&mut self, ctx: &egui::Context) {
@@ -1547,7 +1826,7 @@ impl FluoDexApp {
                     self.picker_zoom = 1.0;
                     self.picker_center = [0.0, 0.0];
                 }
-                ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show terrain-derived mountains and hills");
+                self.mountains_checkbox(ui);
                 self.picker_center = clamp_picker_center(self.picker_center, self.picker_zoom);
                 if let Some((lat,lon,country)) = &self.picker_point {
                     ui.label(format!("Selected: {lat:.6}, {lon:.6} · {}", country.as_deref().unwrap_or("Country not detected")));
@@ -1555,7 +1834,7 @@ impl FluoDexApp {
             });
             let picker_width = ui.available_width().max(320.0);
             let height = (ui.available_height() - 90.0).clamp(250.0, 650.0).min(picker_width / 1.7).max(250.0);
-            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None, self.show_mountains.then_some(&self.map_mountains));
+            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None, self.settings.show_mountains.then_some(&self.map_mountains));
             if result.drag.length_sq() > 0.0 {
                 self.picker_center = pan_picker_center(self.picker_center, self.picker_zoom, result.map_rect, result.drag);
                 ctx.request_repaint();
@@ -2596,5 +2875,172 @@ mod photo_overlay_tests {
                 assert!((badge.center().x - photo.center().x).abs() < 0.01);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod collection_switch_tests {
+    use super::*;
+    use std::fs;
+    use uuid::Uuid;
+
+    struct Fixture(PathBuf);
+    impl Fixture {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!("fluodex-collections-{}", Uuid::new_v4()));
+            fs::create_dir_all(&path).unwrap();
+            Self(path)
+        }
+    }
+    impl Drop for Fixture {
+        fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
+    }
+
+    #[test]
+    fn switch_independent_collections_without_copying_database_or_photos() {
+        let f = Fixture::new();
+        let a = f.0.join("Collection A");
+        let b = f.0.join("Collection B");
+        let config = f.0.join("config/settings.json");
+        let source = f.0.join("photo.png");
+        image::RgbaImage::from_pixel(20, 20, image::Rgba([90, 110, 150, 255])).save(&source).unwrap();
+        let initial = AppSettings { show_mountains: false, ..Default::default() };
+        let (mut first, items, prefs_a) = prepare_collection(&a, CollectionMode::New, &initial, &config).unwrap();
+        assert!(items.is_empty());
+        first.create_specimen(&SpecimenDraft {
+            mineral_name: "Fluorite".into(), color_tag: ColorTag::Yellow,
+            new_photos: vec![NewPhoto { source: source.clone(), photo_type: "not_specified".into(), wavelength_nm: None }],
+            ..Default::default()
+        }).unwrap();
+        let original = first.load_specimens().unwrap().remove(0);
+        let original_photo = original.photos[0].path.clone();
+        let original_bytes = fs::read(&original_photo).unwrap();
+        let (mut second, items, prefs_b) = prepare_collection(&b, CollectionMode::New, &prefs_a, &config).unwrap();
+        assert!(items.is_empty());
+        assert_eq!(fs::read_dir(b.join("specimens")).unwrap().count(), 0);
+        assert!(a.join("database/collection.sqlite").is_file());
+        assert_eq!(fs::read(&original_photo).unwrap(), original_bytes);
+        second.create_specimen(&SpecimenDraft {
+            mineral_name: "Calcite".into(), color_tag: ColorTag::Red,
+            new_photos: vec![NewPhoto { source: source.clone(), photo_type: "not_specified".into(), wavelength_nm: None }],
+            ..Default::default()
+        }).unwrap();
+        let second_item = second.load_specimens().unwrap().remove(0);
+        assert_eq!(second_item.id, original.id); // same local IDs must never share records
+        assert!(second_item.photos[0].path.starts_with(b.canonicalize().unwrap()));
+        assert_eq!(first.load_specimens().unwrap()[0].mineral_name, "Fluorite");
+        assert_eq!(second.load_specimens().unwrap()[0].mineral_name, "Calcite");
+        drop(first);
+        drop(second);
+        let reloaded = AppSettings::load(&config).unwrap();
+        assert_eq!(reloaded, prefs_b);
+        assert!(!reloaded.show_mountains);
+        let (again, items, prefs_again) = prepare_collection(&a, CollectionMode::Existing, &reloaded, &config).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].mineral_name, "Fluorite");
+        assert_eq!(items[0].color_tag, ColorTag::Yellow);
+        assert_eq!(items[0].photos[0].path, original_photo);
+        assert_eq!(fs::read(&items[0].photos[0].path).unwrap(), original_bytes);
+        assert_eq!(prefs_again.recent_collections, vec![a.clone(), b.clone()]);
+        assert!(!prefs_again.show_mountains);
+        drop(again);
+        let b_reopened = Database::open_collection(&b, CollectionMode::Existing).unwrap();
+        assert_eq!(b_reopened.load_specimens().unwrap()[0].mineral_name, "Calcite");
+    }
+
+    #[test]
+    fn switching_failure_does_not_change_active_preferences_or_create_missing_db() {
+        let f = Fixture::new();
+        let a = f.0.join("A");
+        let config = f.0.join("config/settings.json");
+        let (mut current, _, prefs) = prepare_collection(&a, CollectionMode::New, &AppSettings::default(), &config).unwrap();
+        current.create_specimen(&SpecimenDraft { mineral_name: "Quartz".into(), ..Default::default() }).unwrap();
+        let missing = f.0.join("missing");
+        assert!(prepare_collection(&missing, CollectionMode::Existing, &prefs, &config).is_err());
+        assert!(!missing.exists());
+        let nonempty = f.0.join("nonempty");
+        fs::create_dir(&nonempty).unwrap();
+        fs::write(nonempty.join("precious.txt"), b"keep").unwrap();
+        assert!(prepare_collection(&nonempty, CollectionMode::New, &prefs, &config).is_err());
+        assert_eq!(fs::read(nonempty.join("precious.txt")).unwrap(), b"keep");
+        assert!(!nonempty.join("database").exists());
+        assert!(prepare_collection(&a, CollectionMode::New, &prefs, &config).is_err());
+        let child = a.join("specimens/nested-collection");
+        assert!(prepare_collection(&child, CollectionMode::New, &prefs, &config).is_err());
+        assert!(!child.exists());
+        assert_eq!(AppSettings::load(&config).unwrap(), prefs);
+        assert_eq!(current.load_specimens().unwrap()[0].mineral_name, "Quartz");
+        // Even if database creation succeeded, a preference write failure
+        // does not activate that database or overwrite the saved selection.
+        let blocked = f.0.join("blocked");
+        fs::write(&blocked, b"file, not a directory").unwrap();
+        let target = f.0.join("B");
+        assert!(prepare_collection(&target, CollectionMode::New, &prefs, &blocked.join("settings.json")).is_err());
+        assert_eq!(AppSettings::load(&config).unwrap(), prefs);
+        assert_eq!(current.load_specimens().unwrap()[0].mineral_name, "Quartz");
+    }
+
+    #[test]
+    fn unavailable_saved_collection_enters_recovery_without_fallback() {
+        let f = Fixture::new();
+        let config = f.0.join("settings.json");
+        let missing = f.0.join("external drive");
+        let mut prefs = AppSettings::default();
+        prefs.select_collection(&missing);
+        prefs.show_mountains = false;
+        prefs.save(&config).unwrap();
+        let app = DesktopApp::start(&egui::Context::default(), config.clone());
+        assert!(matches!(app, DesktopApp::Recovery { .. }));
+        assert!(!missing.exists());
+        assert_eq!(AppSettings::load(&config).unwrap(), prefs);
+    }
+
+    #[test]
+    fn startup_restores_active_collection_and_map_preference_and_draws_settings() {
+        let f = Fixture::new();
+        let config = f.0.join("config/settings.json");
+        let a = f.0.join("A");
+        let settings = AppSettings { show_mountains: false, ..Default::default() };
+        let (mut db, _, _) = prepare_collection(&a, CollectionMode::New, &settings, &config).unwrap();
+        db.create_specimen(&SpecimenDraft { mineral_name: "Willemite".into(), ..Default::default() }).unwrap();
+        drop(db);
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput { max_texture_side: Some(4096), ..Default::default() }, |_| {});
+        let DesktopApp::Running(mut app) = DesktopApp::start(&ctx, config.clone()) else { panic!("Expected saved collection to reopen"); };
+        assert_eq!(app.db.data_dir, a);
+        assert_eq!(app.specimens[0].mineral_name, "Willemite");
+        assert!(!app.settings.show_mountains);
+        let output = ctx.run(egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, Vec2::new(950.0,650.0))), ..Default::default() }, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| { app.draw_settings(ui); });
+        });
+        assert!(!output.shapes.is_empty());
+        assert_eq!(AppSettings::load(&config).unwrap().active_collection, Some(a));
+        assert!(!AppSettings::load(&config).unwrap().show_mountains);
+    }
+
+    #[test]
+    fn opening_readonly_or_unrelated_database_is_rejected() {
+        let f = Fixture::new();
+        let a = f.0.join("A");
+        let db = Database::open_collection(&a, CollectionMode::New).unwrap();
+        let path = db.database_path.clone();
+        drop(db);
+        let original = fs::metadata(&path).unwrap().permissions();
+        let mut readonly = original.clone();
+        readonly.set_readonly(true);
+        fs::set_permissions(&path, readonly).unwrap();
+        let result = Database::open_collection(&a, CollectionMode::Existing);
+        fs::set_permissions(&path, original).unwrap();
+        assert!(result.is_err());
+        let other = f.0.join("unrelated");
+        fs::create_dir_all(other.join("database")).unwrap();
+        let unrelated_path = other.join("database/collection.sqlite");
+        let conn = rusqlite::Connection::open(&unrelated_path).unwrap();
+        conn.execute_batch("CREATE TABLE unrelated (value TEXT); INSERT INTO unrelated VALUES ('do not modify');").unwrap();
+        drop(conn);
+        let before = fs::read(&unrelated_path).unwrap();
+        assert!(Database::open_collection(&other, CollectionMode::Existing).is_err());
+        assert_eq!(fs::read(&unrelated_path).unwrap(), before);
+        assert!(!other.join("specimens").exists());
     }
 }

@@ -40,7 +40,14 @@ The `localities` table stores latitude and longitude in decimal degrees. Latitud
 
 ## Existing databases
 
-The Rust version opens the existing SQLite database in `Documents/FluoDex/database/collection.sqlite`. Startup migrations add missing metadata columns without deleting existing origin data.
+The Rust version opens the existing SQLite database in
+`Documents/FluoDex/database/collection.sqlite` by default. From 1.2.33,
+Settings → Data Storage can select an independent collection folder.
+The saved active path is reopened on startup; unavailable collections
+are not silently replaced. See `COLLECTION_STORAGE.md`.
+Startup migrations add missing metadata columns without deleting existing
+origin data. The Mountains visibility preference is global and persistent
+across launches and collection changes.
 
 ## Map data sources and licenses
 

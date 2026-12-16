@@ -23,6 +23,20 @@ Features
     
     Local Storage — collection data and photographs are stored locally, without requiring cloud services.
 
+### New in 1.2.33
+
+- **Independent collection folders:** Settings → Data Storage can open an
+  existing collection, create a new empty one, return to the default folder,
+  or reopen a recent collection. Switching is immediate after confirmation;
+  it never copies, moves, merges or overwrites databases or photographs.
+  Existing folders are never silently recreated if a drive is unavailable.
+- The active collection path and Mountains visibility are saved in a
+  separate per-user preferences file, shared by both map screens.
+- Collection opening checks database and directory write access and reports
+  failures while preserving the previous active collection. At startup an
+  unavailable collection opens a recovery screen with alternative choices.
+  See COLLECTION_STORAGE.md for usage and paths.
+
 ### New in 1.2.32
 
 - **Reliable release artifact transfer:** all three platform packages now

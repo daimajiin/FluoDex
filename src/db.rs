@@ -1,9 +1,9 @@
 use crate::model::{ColorTag, Fluorescence, Locality, NewPhoto, Photo, PhotoMeta, Specimen, SpecimenDraft};
 use anyhow::{anyhow, bail, Context, Result};
 use image::{imageops::FilterType, ExtendedColorType, ImageEncoder};
-use rusqlite::{params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, DatabaseName, OpenFlags, OptionalExtension, Transaction};
 use std::collections::{HashMap, HashSet};
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::BufWriter;
 use std::path::{Component, Path, PathBuf};
 use uuid::Uuid;
@@ -15,25 +15,89 @@ pub struct Database {
     pub database_path: PathBuf,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CollectionMode { Existing, New }
+
 impl Database {
-    pub fn open() -> Result<Self> {
+    pub fn default_data_dir() -> Result<PathBuf> {
         let documents = dirs::document_dir()
             .or_else(dirs::home_dir)
             .ok_or_else(|| anyhow!("Cannot locate the user's Documents folder"))?;
-        let data_dir = documents.join("FluoDex");
+        Ok(documents.join("FluoDex"))
+    }
+
+    pub fn open_default() -> Result<Self> {
+        let root = Self::default_data_dir()?;
+        let mode = if root.join("database/collection.sqlite").is_file() {
+            CollectionMode::Existing
+        } else {
+            CollectionMode::New
+        };
+        Self::open_collection(&root, mode)
+    }
+
+    // A selected collection is an independent root, not a destination for
+    // another collection's data. Existing mode never creates a database.
+    pub fn open_collection(root: &Path, mode: CollectionMode) -> Result<Self> {
+        if !root.is_absolute() {
+            bail!("Choose an absolute collection folder path.");
+        }
+        let data_dir = root.to_path_buf();
         let database_dir = data_dir.join("database");
         let specimens_dir = data_dir.join("specimens");
-        fs::create_dir_all(&database_dir)?;
-        fs::create_dir_all(&specimens_dir)?;
-        fs::create_dir_all(data_dir.join("backups"))?;
-        fs::create_dir_all(data_dir.join("logs"))?;
         let database_path = database_dir.join("collection.sqlite");
-        let conn = Connection::open(&database_path)
+        if mode == CollectionMode::Existing {
+            if !database_path.is_file() {
+                bail!("No collection database found at {}. Choose the folder containing database/collection.sqlite.", database_path.display());
+            }
+            if fs::metadata(&database_path)?.permissions().readonly() {
+                bail!("Database is read-only: {}", database_path.display());
+            }
+        } else {
+            // Refuse to create inside any nonempty folder, including an
+            // existing collection or a folder with only photographs.
+            if data_dir.exists() {
+                if !data_dir.is_dir() {
+                    bail!("Not a folder: {}", data_dir.display());
+                }
+                if fs::read_dir(&data_dir)?.next().transpose()?.is_some() {
+                    bail!("New collections require an empty folder: {}", data_dir.display());
+                }
+            }
+            fs::create_dir_all(&database_dir)
+                .with_context(|| format!("Creating {}", database_dir.display()))?;
+            check_directory_writable(&database_dir)?;
+            // Exclusive creation protects any file that appeared after the
+            // empty-folder check. Never truncate or overwrite a database.
+            OpenOptions::new().write(true).create_new(true).open(&database_path)
+                .with_context(|| format!("Creating a new database {}", database_path.display()))?;
+        }
+
+        // Intentionally omit SQLITE_OPEN_CREATE: opening a missing collection
+        // must never silently produce an empty database.
+        let conn = Connection::open_with_flags(&database_path,
+            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)
             .with_context(|| format!("Opening database {}", database_path.display()))?;
+        if conn.is_readonly(DatabaseName::Main)? {
+            bail!("Database is read-only: {}", database_path.display());
+        }
+        if mode == CollectionMode::Existing {
+            // Check the defining fields before touching an unrelated SQLite file.
+            conn.prepare("SELECT id, specimen_code, mineral_name FROM specimens LIMIT 0")
+                .with_context(|| format!("Not a recognized FluoDex collection: {}", database_path.display()))?;
+        }
+
+        for dir in [&database_dir, &specimens_dir, &data_dir.join("backups"), &data_dir.join("logs")] {
+            fs::create_dir_all(dir).with_context(|| format!("Creating {}", dir.display()))?;
+            check_directory_writable(dir)?;
+        }
         conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "journal_mode", "WAL")
+            .with_context(|| format!("Enabling SQLite WAL at {}", database_path.display()))?;
+        conn.execute_batch("BEGIN IMMEDIATE; ROLLBACK;")
+            .with_context(|| format!("Database is not writable: {}", database_path.display()))?;
         let mut db = Self { conn, data_dir, specimens_dir, database_path };
-        db.initialize_schema()?;
+        db.initialize_schema().with_context(|| format!("Initializing collection {}", db.database_path.display()))?;
         Ok(db)
     }
 
@@ -520,6 +584,16 @@ impl Database {
         });
         Ok(result)
     }
+}
+
+fn check_directory_writable(dir: &Path) -> Result<()> {
+    let probe = dir.join(format!(".fluodex-write-test-{}", Uuid::new_v4()));
+    let file = OpenOptions::new().write(true).create_new(true).open(&probe)
+        .with_context(|| format!("No write access to folder {}", dir.display()))?;
+    drop(file);
+    fs::remove_file(&probe)
+        .with_context(|| format!("Cannot remove files in folder {}", dir.display()))?;
+    Ok(())
 }
 
 fn copy_photo_to(data_dir: &Path, specimens_dir: &Path, code: &str, photo: &NewPhoto) -> Result<String> {
