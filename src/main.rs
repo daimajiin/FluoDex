@@ -25,7 +25,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
-const APP_VERSION: &str = "1.2.27";
+const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 const MAP_FOCUS: Color32 = Color32::from_rgb(195, 255, 65);
 const COLLECTION_MAX_ZOOM: f64 = 256.0;
 const PICKER_MAX_ZOOM: f64 = 24.0;
@@ -245,6 +245,7 @@ struct FluoDexApp {
     countries: Vec<CountryShape>,
     map_detail: MapDetail,
     map_background: TextureHandle,
+    map_mountains: mountain_ranges::MountainLayer,
     catalog: Vec<MineralEntry>,
     page: Page,
     details_return_page: Page,
@@ -290,10 +291,11 @@ impl FluoDexApp {
         let background_size = [background_image.width() as usize, background_image.height() as usize];
         let background_color = egui::ColorImage::from_rgba_unmultiplied(background_size, background_image.as_raw());
         let map_background = cc.egui_ctx.load_texture("offline_map_background", background_color, TextureOptions::LINEAR);
+        let map_mountains = mountain_ranges::MountainLayer::load(&cc.egui_ctx);
         let specimens = db.load_specimens().unwrap_or_default();
         let _ = db.ensure_thumbnails();
         Self {
-            db, specimens, countries: load_world(), map_detail: load_map_detail(), map_background, catalog: load_catalog(),
+            db, specimens, countries: load_world(), map_detail: load_map_detail(), map_background, map_mountains, catalog: load_catalog(),
             page: Page::Dashboard, details_return_page: Page::Gallery,
             selected_specimen_id: None, form: FormState::blank(), editing_specimen_id: None,
             gallery_search: String::new(), gallery_filter: "All photos".into(),
@@ -1257,7 +1259,7 @@ impl FluoDexApp {
             }
             if zoom_button(ui, true).clicked() { self.map_zoom = (self.map_zoom * 1.25).min(COLLECTION_MAX_ZOOM); }
             if zoom_button(ui, false).clicked() { self.map_zoom = (self.map_zoom / 1.25).max(1.0); }
-            ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show schematic mountain ranges");
+            ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show terrain-derived mountains and hills");
             if ui.selectable_label(self.show_origin_panel, "Collection origins").clicked() {
                 self.show_origin_panel = !self.show_origin_panel;
                 self.origin_group = None;
@@ -1276,7 +1278,7 @@ impl FluoDexApp {
             ui.label(RichText::new("Mixed group").size(10.0).color(Color32::GRAY));
             ui.label(RichText::new("Number = specimen count").size(10.0).color(Color32::GRAY));
             if self.show_mountains {
-                mountain_ranges::legend(ui);
+                self.map_mountains.legend(ui);
             }
             if self.map_focus_specimen_id.is_some() {
                 let (dot, _) = ui.allocate_exact_size(Vec2::splat(12.0), egui::Sense::hover());
@@ -1370,7 +1372,7 @@ impl FluoDexApp {
         let map_height = map_area.height().max(1.0);
         let result = draw_map_canvas(
             &mut map_ui, &self.map_detail, &self.map_background,
-            &markers, self.map_zoom, self.map_center, map_height, true, self.map_focus_specimen_id, self.show_mountains,
+            &markers, self.map_zoom, self.map_center, map_height, true, self.map_focus_specimen_id, self.show_mountains.then_some(&self.map_mountains),
         );
         if !pointer_over_overlay && result.wheel.abs() > 0.01 {
             self.map_zoom = (self.map_zoom * (1.0 + result.wheel as f64 * 0.0015)).clamp(1.0, COLLECTION_MAX_ZOOM);
@@ -1545,7 +1547,7 @@ impl FluoDexApp {
                     self.picker_zoom = 1.0;
                     self.picker_center = [0.0, 0.0];
                 }
-                ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show schematic mountain ranges");
+                ui.checkbox(&mut self.show_mountains, "Mountains").on_hover_text("Show terrain-derived mountains and hills");
                 self.picker_center = clamp_picker_center(self.picker_center, self.picker_zoom);
                 if let Some((lat,lon,country)) = &self.picker_point {
                     ui.label(format!("Selected: {lat:.6}, {lon:.6} · {}", country.as_deref().unwrap_or("Country not detected")));
@@ -1553,7 +1555,7 @@ impl FluoDexApp {
             });
             let picker_width = ui.available_width().max(320.0);
             let height = (ui.available_height() - 90.0).clamp(250.0, 650.0).min(picker_width / 1.7).max(250.0);
-            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None, self.show_mountains);
+            let result = draw_map_canvas(ui, &self.map_detail, &self.map_background, &[], self.picker_zoom, self.picker_center, height, true, None, self.show_mountains.then_some(&self.map_mountains));
             if result.drag.length_sq() > 0.0 {
                 self.picker_center = pan_picker_center(self.picker_center, self.picker_zoom, result.map_rect, result.drag);
                 ctx.request_repaint();
@@ -1704,7 +1706,7 @@ fn draw_map_canvas(
     height: f32,
     allow_drag: bool,
     focus_specimen_id: Option<i64>,
-    show_mountains: bool,
+    mountains: Option<&mountain_ranges::MountainLayer>,
 ) -> MapDrawResult {
     let width = ui.available_width().max(1.0);
     let size = Vec2::new(width, height);
@@ -1716,6 +1718,12 @@ fn draw_map_canvas(
     painter.rect_filled(map_rect, egui::Rounding::same(4.0), Color32::from_rgb(13, 25, 38));
     let clip = painter.with_clip_rect(map_rect);
     draw_map_background(&clip, map_background, map_rect, zoom, center);
+    // Shade the actual mountain terrain and paint geographically anchored
+    // symbols below grid lines, political borders, and specimen markers.
+    if let Some(layer) = mountains {
+        layer.draw_area(&clip, map_rect, zoom, center);
+        layer.draw_symbols(&clip, map_rect, zoom, center);
+    }
 
     let lon_span = 360.0 / zoom.max(1.0);
     let lat_span = 180.0 / zoom.max(1.0);
@@ -1766,8 +1774,8 @@ fn draw_map_canvas(
     draw_map_lines(&clip, &linework.coastlines, map_rect, zoom, center,
         Stroke::new(1.05_f32, Color32::from_rgb(151, 170, 190)));
 
-    if show_mountains {
-        mountain_ranges::draw(&clip, map_rect, zoom, center);
+    if mountains.is_some() {
+        mountain_ranges::draw_labels(&clip, map_rect, zoom, center);
     }
 
     // Cluster in the current viewport, not by a fixed geographic distance.

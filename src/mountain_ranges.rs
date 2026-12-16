@@ -1,8 +1,22 @@
-//! Offline schematic mountain layer. Coordinates are hand-generalized ridge axes
-//! in (longitude, latitude), NOT DEM data, boundaries, elevation or mine locations.
-use eframe::egui::{self, Color32, FontId, Stroke, Vec2};
+//! DEM-derived offline terrain footprint and illustrated mountain symbols.
+//! The named ridge axes below are used only for labels, never for terrain coverage.
+use eframe::egui::{self, Color32, FontId, TextureHandle, TextureOptions, Vec2};
+use image::RgbImage;
+#[cfg(test)]
+use image::GrayImage;
 
-const RIDGE_COLOR: Color32 = Color32::from_rgb(174, 135, 94);
+const RIDGE_COLOR: Color32 = Color32::from_rgb(218, 204, 174);
+const GRID_WIDTH: u32 = 4320;
+const GRID_HEIGHT: u32 = 2160;
+const CELLS_PER_DEGREE: f64 = 12.0;
+// Inter-anchor spacing is additionally enforced by the precomputed sparse
+// geographic point set. At a given zoom only a fraction of index bins
+// contain an icon, not one icon in every visible terrain cell.
+const SYMBOL_SPACING: f64 = 24.0;
+const INK_VARIANTS: u32 = 6;
+const INK_CLASSES: u32 = 4;
+const ATLAS_CELL: u32 = 128;
+const SYMBOL_SIZE: f32 = 32.0;
 
 struct Range {
     name: &'static str,
@@ -16,8 +30,8 @@ macro_rules! ridge {
     };
 }
 
-// Major ranges on all continents. The line follows the approximate direction
-// and extent of each range rather than outlining the full mountain system.
+// Approximate label axes for major named ranges. These do not determine the
+// mountain mask or symbol placement.
 const RANGES: &[Range] = &[
     // North America
     ridge!("Alaska Range", 3.0, [-153.0, 62.0], [-150.0, 63.1], [-146.0, 63.4], [-143.0, 62.8]),
@@ -88,80 +102,226 @@ const RANGES: &[Range] = &[
     ridge!("Antarctic Peninsula", 4.0, [-70.0, -73.0], [-66.0, -69.0], [-63.0, -65.0]),
 ];
 
-fn peak(painter: &egui::Painter, p: egui::Pos2, size: f32, stroke: Stroke) {
-    painter.add(egui::Shape::line(vec![p + Vec2::new(-size, size * 0.5), p + Vec2::new(0.0, -size), p + Vec2::new(size, size * 0.5)], stroke));
+struct SymbolLevel {
+    step: u32,
+    /// RGB channels encode [height class, cell x offset, cell y offset].
+    anchors: RgbImage,
 }
 
-pub fn legend(ui: &mut egui::Ui) {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(13.0), egui::Sense::hover());
-    peak(ui.painter(), rect.center(), 4.0, Stroke::new(1.3, RIDGE_COLOR));
-    ui.label(egui::RichText::new("Mountains (schematic)").size(10.0).color(RIDGE_COLOR));
+pub struct MountainLayer {
+    footprint: TextureHandle,
+    ink_atlas: TextureHandle,
+    levels: Vec<SymbolLevel>,
 }
 
-pub fn draw(painter: &egui::Painter, rect: egui::Rect, zoom: f64, center: [f64; 2]) {
-    let world_width = rect.width() * zoom.max(1.0) as f32;
-    let band_width = (3.0 + (zoom as f32).sqrt() * 1.5).clamp(4.5, 14.0);
-    let band = Stroke::new(band_width, Color32::from_rgba_unmultiplied(139, 102, 67, 55));
-    let line = Stroke::new(1.0, Color32::from_rgba_unmultiplied(174, 135, 94, 165));
-    let peak_stroke = Stroke::new(1.15, RIDGE_COLOR);
-    let mut labels: Vec<egui::Rect> = Vec::new();
-    for range in RANGES {
-        // Avoid drawing dense local ranges at world scale. The broad bands
-        // continue to follow the same axes during pan/zoom.
-        if zoom < (range.min_label_zoom / 2.5).max(1.0) { continue; }
-        let points: Vec<_> = range.axis.iter().map(|p| crate::project_map(p[0], p[1], rect, zoom, center)).collect();
-        // Reject ranges outside the visible viewport, including the wrap seam.
-        let visible = points.windows(2).any(|pair| {
-            let a = pair[0];
-            let mut b = pair[1];
-            if b.x - a.x > world_width * 0.5 { b.x -= world_width; }
-            if a.x - b.x > world_width * 0.5 { b.x += world_width; }
-            [-world_width, 0.0, world_width].into_iter().any(|shift| {
-                let offset = Vec2::new(shift, 0.0);
-                egui::Rect::from_two_pos(a + offset, b + offset).expand(8.0).intersects(rect)
-            })
-        });
-        if !visible { continue; }
-        crate::draw_projected_map_path(painter, range.axis.iter().copied(), rect, zoom, center, band);
-        crate::draw_projected_map_path(painter, range.axis.iter().copied(), rect, zoom, center, line);
-        let mut anchor_candidates = points.clone();
-        for pair in points.windows(2) {
-            let a = pair[0];
-            let mut b = pair[1];
-            // Reconnect only across the wrapping seam, never across the map.
-            if b.x - a.x > world_width * 0.5 { b.x -= world_width; }
-            if a.x - b.x > world_width * 0.5 { b.x += world_width; }
-            let delta = b - a;
-            let len = delta.length();
-            if len < 9.0 { continue; }
-            let count = (len / 25.0).ceil().max(1.0) as usize;
-            for i in 0..count {
-                let p = a + delta * ((i as f32 + 0.5) / count as f32);
+const LOD_ASSETS: &[(u32, &[u8])] = &[
+    (1, include_bytes!("../assets/mountain_symbols_1.png")),
+    (2, include_bytes!("../assets/mountain_symbols_2.png")),
+    (4, include_bytes!("../assets/mountain_symbols_4.png")),
+    (8, include_bytes!("../assets/mountain_symbols_8.png")),
+    (16, include_bytes!("../assets/mountain_symbols_16.png")),
+    (32, include_bytes!("../assets/mountain_symbols_32.png")),
+    (64, include_bytes!("../assets/mountain_symbols_64.png")),
+    (128, include_bytes!("../assets/mountain_symbols_128.png")),
+    (256, include_bytes!("../assets/mountain_symbols_256.png")),
+];
+
+#[cfg(test)]
+fn decode_classes() -> GrayImage {
+    let image = image::load_from_memory(include_bytes!("../assets/mountain_classes.png"))
+        .expect("Bundled terrain classes are valid").into_luma8();
+    assert_eq!(image.dimensions(), (GRID_WIDTH, GRID_HEIGHT));
+    image
+}
+
+fn decode_levels() -> Vec<SymbolLevel> {
+    LOD_ASSETS.iter().map(|&(step, bytes)| {
+        let anchors = image::load_from_memory(bytes)
+            .expect("Bundled terrain symbol level is valid").into_rgb8();
+        assert_eq!(anchors.dimensions(), (GRID_WIDTH.div_ceil(step), GRID_HEIGHT.div_ceil(step)));
+        SymbolLevel { step, anchors }
+    }).collect()
+}
+
+fn symbol_step(rect: egui::Rect, zoom: f64) -> u32 {
+    let pixels_per_cell = (f64::from(rect.width()) / f64::from(GRID_WIDTH))
+        .max(f64::from(rect.height()) / f64::from(GRID_HEIGHT)) * zoom.max(1.0);
+    // These are nested density levels, not a placement lattice. The
+    // generator keeps coarser points when adding new points at finer scales.
+    let exponent = (SYMBOL_SPACING / pixels_per_cell.max(0.0001))
+        .log2().round().clamp(0.0, 8.0) as u32;
+    1 << exponent
+}
+
+#[cfg(test)]
+fn cell_coords(x: u32, y: u32) -> (f64, f64) {
+    (-180.0 + (f64::from(x) + 0.5) / CELLS_PER_DEGREE,
+        90.0 - (f64::from(y) + 0.5) / CELLS_PER_DEGREE)
+}
+
+// This deterministic sub-pixel jitter is also used during offline point
+// generation to enforce separation at the actual drawn positions. It does
+// not move a symbol out of its classified source cell, even at maximal zoom.
+fn mix32(mut v: u32) -> u32 {
+    v = (v ^ (v >> 16)).wrapping_mul(0x7feb352d);
+    v = (v ^ (v >> 15)).wrapping_mul(0x846ca68b);
+    v ^ (v >> 16)
+}
+
+fn symbol_cell_position(x: u32, y: u32) -> (f64, f64) {
+    let seed = mix32(x.wrapping_mul(73856093) ^ y.wrapping_mul(19349663) ^ 0xa511e9b3);
+    let dx = 0.07 + 0.86 * f64::from(seed & 65535) / 65535.0;
+    let dy = 0.07 + 0.86 * f64::from(seed >> 16) / 65535.0;
+    (f64::from(x)+dx, f64::from(y)+dy)
+}
+
+fn symbol_coords(x: u32, y: u32) -> (f64, f64) {
+    let (px,py)=symbol_cell_position(x,y);
+    (-180.0 + px/CELLS_PER_DEGREE, 90.0-py/CELLS_PER_DEGREE)
+}
+
+fn visible_columns(step: u32, lon_half: f64, center_lon: f64, margin: f64) -> Vec<u32> {
+    (0..GRID_WIDTH.div_ceil(step)).filter(|&x| {
+        let start = x * step;
+        let end = (start + step).min(GRID_WIDTH);
+        let middle_lon = -180.0 + (f64::from(start) + f64::from(end)) / (2.0 * CELLS_PER_DEGREE);
+        let half = f64::from(end - start) / (2.0 * CELLS_PER_DEGREE);
+        crate::wrap_longitude(middle_lon - center_lon).abs() <= lon_half + half + margin
+    }).collect()
+}
+
+impl MountainLayer {
+    pub fn load(ctx: &egui::Context) -> Self {
+        let rgba = image::load_from_memory(include_bytes!("../assets/mountain_relief.png"))
+            .expect("Bundled mountain footprint is valid").into_rgba8();
+        let texture = egui::ColorImage::from_rgba_unmultiplied(
+            [rgba.width() as usize, rgba.height() as usize], rgba.as_raw());
+        let footprint = ctx.load_texture("offline_mountain_footprint", texture, TextureOptions::LINEAR);
+        let atlas = decode_ink_atlas();
+        let texture = egui::ColorImage::from_rgba_unmultiplied(
+            [atlas.width() as usize, atlas.height() as usize], atlas.as_raw());
+        let ink_atlas = ctx.load_texture("offline_mountain_ink_atlas", texture, TextureOptions::LINEAR);
+        Self { footprint, ink_atlas, levels: decode_levels() }
+    }
+
+    pub fn draw_area(&self, painter: &egui::Painter, rect: egui::Rect, zoom: f64, center: [f64; 2]) {
+        // Exactly the same geographic projection and dateline splitting as
+        // the land texture; no screen-space width or invented range buffer.
+        crate::draw_map_background(painter, &self.footprint, rect, zoom, center);
+    }
+
+    pub fn draw_symbols(&self, painter: &egui::Painter, rect: egui::Rect, zoom: f64, center: [f64; 2]) {
+        let step = symbol_step(rect, zoom);
+        let Some(level) = self.levels.iter().find(|level| level.step == step) else { return; };
+        let lon_half = 180.0 / zoom.max(1.0);
+        let lat_half = 90.0 / zoom.max(1.0);
+        let margin_lon = 18.0 / f64::from(rect.width().max(1.0)) * lon_half * 2.0;
+        let margin_lat = 18.0 / f64::from(rect.height().max(1.0)) * lat_half * 2.0;
+        let row0 = (((90.0 - center[1] - lat_half - margin_lat) * CELLS_PER_DEGREE).floor()
+            .max(0.0) as u32 / step).min(GRID_HEIGHT.div_ceil(step));
+        let row1 = (((90.0 - center[1] + lat_half + margin_lat) * CELLS_PER_DEGREE).ceil()
+            .clamp(0.0, f64::from(GRID_HEIGHT)) as u32).div_ceil(step).min(GRID_HEIGHT.div_ceil(step));
+        let columns = visible_columns(step, lon_half, center[0], margin_lon);
+        let world_width = rect.width() * zoom.max(1.0) as f32;
+        // Row order north-to-south makes neighboring illustrated peaks layer
+        // naturally; iterate only the visible subset of the chosen LOD.
+        for row in row0..row1 {
+            for &column in &columns {
+                let [class, dx, dy] = level.anchors.get_pixel(column, row).0;
+                let x = column * step + u32::from(dx);
+                let y = row * step + u32::from(dy);
+                if class == 0 || x >= GRID_WIDTH || y >= GRID_HEIGHT { continue; }
+                let (lon, lat) = symbol_coords(x, y);
+                let anchor = crate::project_map(lon, lat, rect, zoom, center);
+                let base_scale = (0.67 + 0.13 * (zoom.max(1.0) as f32).log2()).min(1.0);
+                // Deterministic size variation gives the illustration a less
+                // mechanical look, without moving any geographic anchor.
+                let seed = mix32(x.wrapping_mul(73856093) ^ y.wrapping_mul(19349663) ^ 0x4af38b21);
+                let scale = base_scale * (0.86 + (seed % 29) as f32 / 100.0);
+                // The same mapped terrain cell always retains its artwork and
+                // size. The atlas has six hand-designed variations per class,
+                // all with transparent gutters and open, asymmetric profiles.
+                let variant = (seed >> 8) % INK_VARIANTS;
                 for shift in [-world_width, 0.0, world_width] {
-                    let p = p + Vec2::new(shift, 0.0);
-                    if rect.shrink(5.0).contains(p) {
-                        peak(painter, p, 3.3, peak_stroke);
-                        if zoom >= range.min_label_zoom { anchor_candidates.push(p); }
+                    let p = anchor + Vec2::new(shift, 0.0);
+                    if rect.expand(17.0).contains(p) {
+                        self.draw_ink_symbol(painter, p, class, variant, scale);
                     }
                 }
             }
         }
-        if zoom >= range.min_label_zoom {
-            // Prefer a visible interior vertex. At high zoom a remote midpoint
-            // may be off-screen even when the range itself is visible.
-            let inner = rect.shrink(18.0);
-            let anchor = anchor_candidates.iter().filter(|p| inner.contains(**p))
-                .min_by(|a, b| a.distance(rect.center()).total_cmp(&b.distance(rect.center())));
-            if let Some(anchor) = anchor {
-                let font = FontId::proportional(10.0);
-                let galley = painter.layout_no_wrap(range.name.to_owned(), font, RIDGE_COLOR);
-                let pos = *anchor + Vec2::new(6.0, -galley.size().y - 5.0);
-                let bounds = egui::Rect::from_min_size(pos, galley.size()).expand(2.0);
-                if rect.contains(bounds.min) && rect.contains(bounds.max) && !labels.iter().any(|r| r.intersects(bounds)) {
-                    painter.rect_filled(bounds, 2.0, Color32::from_rgba_unmultiplied(18, 23, 31, 205));
-                    painter.galley(pos, galley, RIDGE_COLOR);
-                    labels.push(bounds);
-                }
+    }
+
+    fn draw_ink_symbol(&self, painter: &egui::Painter, p: egui::Pos2, class: u8,
+        variant: u32, scale: f32) {
+        let Some(uv) = ink_uv(class, variant) else { return; };
+        let rect = egui::Rect::from_center_size(p, Vec2::splat(SYMBOL_SIZE * scale));
+        painter.image(self.ink_atlas.id(), rect, uv, Color32::WHITE);
+    }
+
+    pub fn legend(&self, ui: &mut egui::Ui) {
+        let (a, _) = ui.allocate_exact_size(Vec2::new(17.0,16.0), egui::Sense::hover());
+        self.draw_ink_symbol(ui.painter(), a.center(), 1, 0, 0.85);
+        let (b, _) = ui.allocate_exact_size(Vec2::new(21.0,16.0), egui::Sense::hover());
+        self.draw_ink_symbol(ui.painter(), b.center()+Vec2::new(0.0,2.0), 4, 0, 0.76);
+        ui.label(egui::RichText::new("Hills / mountains").size(10.0).color(RIDGE_COLOR))
+            .on_hover_text("Sparse, terrain-derived hill and peak symbols. Stable irregular placement adds detail as the map is zoomed.");
+    }
+}
+
+fn decode_ink_atlas() -> image::RgbaImage {
+    let image = image::load_from_memory(include_bytes!("../assets/mountain_ink_atlas.png"))
+        .expect("Bundled ink mountain atlas is valid").into_rgba8();
+    assert_eq!(image.dimensions(), (ATLAS_CELL*INK_VARIANTS,ATLAS_CELL*INK_CLASSES));
+    image
+}
+
+fn ink_uv(class: u8, variant: u32) -> Option<egui::Rect> {
+    if class == 0 || u32::from(class) > INK_CLASSES { return None; }
+    let column = (variant % INK_VARIANTS) as f32;
+    let row = f32::from(class - 1);
+    // Exact normalized atlas-cell bounds. Transparent artwork gutters
+    // prevent sampling adjacent cells at high-DPI or fractional zoom.
+    Some(egui::Rect::from_min_max(
+        egui::pos2(column/INK_VARIANTS as f32,row/INK_CLASSES as f32),
+        egui::pos2((column+1.0)/INK_VARIANTS as f32,(row+1.0)/INK_CLASSES as f32)))
+}
+
+// Geographic names are independent of the DEM footprint. No ridge lines are
+// painted. Names remain on top of political borders, below collection markers.
+pub fn draw_labels(painter: &egui::Painter, rect: egui::Rect, zoom: f64, center: [f64; 2]) {
+    let mut labels: Vec<egui::Rect> = Vec::new();
+    for range in RANGES {
+        if zoom < range.min_label_zoom { continue; }
+        let inner = rect.shrink(18.0);
+        let world_width = rect.width() * zoom.max(1.0) as f32;
+        // The name remains visible when a segment traverses the viewport,
+        // even at zoom levels where neither stored label vertex is visible.
+        let mut anchors = Vec::new();
+        for pair in range.axis.windows(2) {
+            let a = crate::project_map(pair[0][0], pair[0][1], rect, zoom, center);
+            let mut b = crate::project_map(pair[1][0], pair[1][1], rect, zoom, center);
+            if b.x-a.x>world_width*0.5 { b.x-=world_width; }
+            if a.x-b.x>world_width*0.5 { b.x+=world_width; }
+            for shift in [-world_width,0.0,world_width] {
+                let a=a+Vec2::new(shift,0.0);
+                let b=b+Vec2::new(shift,0.0);
+                let delta=b-a;
+                let t=((rect.center()-a).dot(delta)/delta.length_sq().max(0.001)).clamp(0.0,1.0);
+                let pos=a+delta*t;
+                if inner.contains(pos) { anchors.push(pos); }
+            }
+        }
+        let anchor=anchors.into_iter()
+            .min_by(|a,b| a.distance(rect.center()).total_cmp(&b.distance(rect.center())));
+        if let Some(anchor) = anchor {
+            let galley = painter.layout_no_wrap(range.name.to_owned(), FontId::proportional(10.0), RIDGE_COLOR);
+            let pos = anchor + Vec2::new(7.0,-galley.size().y-8.0);
+            let bounds = egui::Rect::from_min_size(pos, galley.size()).expand(2.0);
+            if rect.contains(bounds.min) && rect.contains(bounds.max) && !labels.iter().any(|r| r.intersects(bounds)) {
+                painter.rect_filled(bounds, 2.0, Color32::from_rgba_unmultiplied(18,23,31,205));
+                painter.galley(pos, galley, RIDGE_COLOR);
+                labels.push(bounds);
             }
         }
     }
@@ -171,14 +331,152 @@ pub fn draw(painter: &egui::Painter, rect: egui::Rect, zoom: f64, center: [f64; 
 mod tests {
     use super::*;
     #[test]
-    fn range_axes_are_valid_geographic_coordinates() {
-        assert!(RANGES.len() >= 50);
-        for range in RANGES {
-            assert!(range.axis.len() >= 2);
-            for [lon, lat] in range.axis {
-                assert!((-180.0..=180.0).contains(lon));
-                assert!((-90.0..=90.0).contains(lat));
+    fn ink_atlas_has_four_increasing_height_classes_and_clear_gutters() {
+        let atlas=decode_ink_atlas();
+        let mut maximum_heights=[0u32; INK_CLASSES as usize];
+        let mut minimum_heights=[ATLAS_CELL; INK_CLASSES as usize];
+        for row in 0..INK_CLASSES {
+            for col in 0..INK_VARIANTS {
+                let mut top=ATLAS_CELL;
+                let mut bottom=0;
+                for y in 0..ATLAS_CELL {
+                    for x in 0..ATLAS_CELL {
+                        if atlas.get_pixel(col*ATLAS_CELL+x,row*ATLAS_CELL+y).0[3]>0 {
+                            assert!(x>=2 && y>=2 && x<ATLAS_CELL-2 && y<ATLAS_CELL-2);
+                            top=top.min(y);
+                            bottom=bottom.max(y);
+                        }
+                    }
+                }
+                assert!(top<bottom,"each variant should contain visible ink");
+                let height=bottom-top+1;
+                maximum_heights[row as usize]=maximum_heights[row as usize].max(height);
+                minimum_heights[row as usize]=minimum_heights[row as usize].min(height);
+                let uv=ink_uv((row+1) as u8,col).unwrap();
+                assert!(uv.min.x>=0.0 && uv.min.y>=0.0 && uv.max.x<=1.0 && uv.max.y<=1.0);
             }
         }
+        for row in 1..INK_CLASSES as usize {
+            assert!(minimum_heights[row]>maximum_heights[row-1],
+                "every higher class must have taller illustrated relief");
+        }
+        assert!(ink_uv(0,0).is_none());
+        assert!(ink_uv(5,0).is_none());
+    }
+    #[test]
+    fn all_symbol_anchors_are_real_terrain_cells() {
+        let classes = decode_classes();
+        for level in decode_levels() {
+            for (x,y,pixel) in level.anchors.enumerate_pixels() {
+                let [class,dx,dy] = pixel.0;
+                if class==0 { continue; }
+                let cx=x*level.step+u32::from(dx);
+                let cy=y*level.step+u32::from(dy);
+                assert!(cx<GRID_WIDTH && cy<GRID_HEIGHT && class<=4);
+                assert_eq!(classes.get_pixel(cx,cy).0[0],class);
+            }
+        }
+    }
+    #[test]
+    fn sparse_point_levels_are_nested_and_not_a_filled_grid() {
+        let levels=decode_levels();
+        let terrain=decode_classes();
+        let terrain_count=terrain.pixels().filter(|p| p.0[0]>0).count();
+        let finest=&levels[0];
+        assert_eq!(finest.step,1);
+        let point_count=finest.anchors.pixels().filter(|p| p.0[0]>0).count();
+        assert!(point_count<terrain_count/3,"finest zoom must not fill the elevation grid");
+        assert!(point_count>terrain_count/10,"retain enough detail at high zoom");
+        for pair in levels.windows(2) {
+            let (fine,coarse)=(&pair[0],&pair[1]);
+            assert_eq!(coarse.step,fine.step*2);
+            for (bx,by,pixel) in coarse.anchors.enumerate_pixels() {
+                let [class,dx,dy]=pixel.0;
+                if class==0 { continue; }
+                let (x,y)=(bx*coarse.step+u32::from(dx),by*coarse.step+u32::from(dy));
+                let [c,fx,fy]=fine.anchors.get_pixel(x/fine.step,y/fine.step).0;
+                assert_eq!((class,x,y),(c,x/fine.step*fine.step+u32::from(fx),
+                    y/fine.step*fine.step+u32::from(fy)));
+            }
+        }
+        let (x,y)=symbol_cell_position(200,100);
+        assert!(x>200.0 && x<201.0 && y>100.0 && y<101.0);
+        let (x2,y2)=symbol_cell_position(201,100);
+        assert_ne!(y,y2);
+        assert_ne!(x.fract(),x2.fract());
+        assert_eq!((x,y),symbol_cell_position(200,100));
+    }
+
+    #[test]
+    fn sampled_anchor_separation_including_antimeridian() {
+        // Check a few representative scales. The full data generation also
+        // checks distances using this exact position hash.
+        for level in decode_levels().iter().filter(|l| matches!(l.step,8|64|256)) {
+            let (w,h)=level.anchors.dimensions();
+            for (bx,by,pixel) in level.anchors.enumerate_pixels() {
+                let [class,dx,dy]=pixel.0;
+                if class==0 { continue; }
+                let (x,y)=symbol_cell_position(bx*level.step+u32::from(dx),by*level.step+u32::from(dy));
+                for ny in by.saturating_sub(2)..=(by+2).min(h-1) {
+                    for d in -3i64..=3 {
+                        let nx=(i64::from(bx)+d).rem_euclid(i64::from(w)) as u32;
+                        if nx==bx && ny==by { continue; }
+                        let [nc,ndx,ndy]=level.anchors.get_pixel(nx,ny).0;
+                        if nc==0 { continue; }
+                        let (qx,qy)=symbol_cell_position(nx*level.step+u32::from(ndx),ny*level.step+u32::from(ndy));
+                        let dx=(x-qx).abs().min(f64::from(GRID_WIDTH)-(x-qx).abs());
+                        let distance2=dx*dx+(y-qy)*(y-qy);
+                        assert!(distance2+1e-8 >= (1.58*f64::from(level.step)).powi(2));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn visible_columns_wrap_and_zoom_reveals_more_symbols() {
+        let rect=egui::Rect::from_min_size(egui::Pos2::ZERO,Vec2::new(1000.0,580.0));
+        assert!(symbol_step(rect,1.0)>symbol_step(rect,8.0));
+        assert_eq!(symbol_step(rect,256.0),1);
+        let columns=visible_columns(8,3.0,179.5,0.0);
+        assert!(columns.contains(&0));
+        assert!(columns.contains(&(GRID_WIDTH.div_ceil(8)-1)));
+        assert!(columns.len()<30);
+        assert_eq!(visible_columns(64,180.0,0.0,0.0).len(),GRID_WIDTH.div_ceil(64) as usize);
+    }
+    #[test]
+    fn egui_layer_draws_in_world_regional_and_wrapped_views() {
+        let ctx=egui::Context::default();
+        let size=Vec2::new(950.0,550.0);
+        let mut input=egui::RawInput::default();
+        input.screen_rect=Some(egui::Rect::from_min_size(egui::Pos2::ZERO,size));
+        input.max_texture_side=Some(4096);
+        let output=ctx.run(input,|ctx| {
+            let layer=MountainLayer::load(ctx);
+            egui::CentralPanel::default().show(ctx,|ui| {
+                let rect=ui.available_rect_before_wrap();
+                let painter=ui.painter_at(rect);
+                for (zoom,center) in [(1.0,[0.0,0.0]),(8.0,[12.0,46.0]),
+                    (12.0,[179.0,60.0]),(256.0,[86.9,28.0]),(256.0,[0.0,85.0])] {
+                    layer.draw_area(&painter,rect,zoom,center);
+                    layer.draw_symbols(&painter,rect,zoom,center);
+                    draw_labels(&painter,rect,zoom,center);
+                }
+            });
+        });
+        assert!(!output.shapes.is_empty());
+    }
+    #[test]
+    fn grid_registration_and_terrain_classes() {
+        let image=decode_classes();
+        let (lon,lat)=cell_coords(0,0);
+        assert!((lon+179.958333).abs()<0.00001 && (lat-89.958333).abs()<0.00001);
+        let class_at=|lon:f64,lat:f64| image.get_pixel(
+            ((lon+180.0)*CELLS_PER_DEGREE) as u32,
+            ((90.0-lat)*CELLS_PER_DEGREE) as u32).0[0];
+        assert_eq!(class_at(-30.,0.),0); // Atlantic Ocean
+        assert_eq!(class_at(5.3,52.1),0); // flat Netherlands
+        assert!(class_at(86.9,28.0)>=3); // Himalayas
+        assert!(class_at(10.5,46.6)>=2); // Alps
     }
 }

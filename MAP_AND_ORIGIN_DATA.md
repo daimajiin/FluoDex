@@ -49,3 +49,99 @@ The country lookup outlines are derived from Natural Earth 1:110m Admin 0 countr
 ### Schematic mountain ranges (1.2.26)
 
 The `src/mountain_ranges.rs` module contains hand-generalized longitude/latitude axes for major mountain systems worldwide. It is an optional offline visual overlay, not a terrain/elevation dataset or a source for locality coordinates. The map and origin picker share the Mountains switch. Range labels are zoom-dependent; specimen markers remain above the overlay and retain their original interaction behavior.
+
+### Elevation-derived illustrated mountain terrain (1.2.28)
+
+The 1.2.26 schematic ridge strokes have been replaced with a contiguous
+footprint calculated from GMT's SRTM15+ V2.1-derived 5-arc-minute elevation
+grid (about 9.3 km north–south at the equator). The terrain's position and
+area come from the source grid and local relief, not a constant-width band
+around the former ridge axes. The former axes are retained solely for names.
+
+- Four cartographic terrain classes distinguish hills, lower mountains,
+  medium mountains and high mountains. The generator considers relief
+  across neighborhoods at two scales and absolute land elevation, so a
+  perfectly flat high plateau does not automatically receive a mountain icon.
+- `mountain_relief.png` is the transparent shaded footprint, registered to
+  the same longitude/latitude coordinates as the existing world texture.
+- `mountain_classes.png` is the full 4320 × 2160 pixel-center terrain grid.
+  `mountain_symbols_{2,4,8,16,32,64,128}.png` hold precomputed symbol
+  anchors: red is the class, green and blue are pixel offsets within a block.
+  Every visible symbol is anchored to a correctly classified terrain cell.
+- Coarser levels suppress tiny fragments and use stable irregular anchor
+  choices, so panning does not randomly rearrange the illustration. The
+  footprint remains continuous even at world scale.
+- The illustrated hills have rounded silhouettes; taller mountains have
+  shaded facets, larger icons and light summit highlights. These highlights
+  are decorative rather than actual snow observations.
+- Both map screens share the Mountains switch. Border lines, labels and
+  collection markers are drawn over the terrain. No online requests or new
+  database columns are needed.
+
+Mountain boundaries are transitional, and this globally downsampled source
+does not provide cadastral boundaries or local-scale topography; small
+features and details below its resolution are necessarily generalized.
+See `assets/MAP_DATA_ATTRIBUTION.md` for the data source and reproduction
+instructions. To regenerate after downloading the exact source grid:
+
+```sh
+python3 scripts/generate-mountain-relief.py /path/to/earth_relief_05m.grd
+```
+
+The optional generator needs numpy, scipy, Pillow and GDAL. Normal Rust
+builds use the committed PNG assets and do not require these dependencies.
+
+
+### Vintage ink-style mountain artwork (1.2.29)
+
+The DEM-derived footprint and the terrain classes/anchor positions from
+1.2.28 are unchanged. Only the colors and illustration have been revised.
+A restrained warm monochrome footprint distinguishes rugged terrain without
+overpowering the ink symbols. Four increasingly tall types illustrate hills,
+lower mountains, intermediate mountains and high mountains. The hill
+silhouettes are open curved strokes, while the mountain profiles feature
+uneven ridges, one inked flank and open opposing slopes with contour marks.
+
+The original 768 × 512 RGBA atlas (`assets/mountain_ink_atlas.png`) contains
+six visually varied 128 × 128 sprites per height class with fully transparent
+gutter padding. It is embedded at build time and loaded once. The existing
+world projection, data-selected geographic anchors, marker hit testing and
+zoom-dependent levels of detail are unchanged. Selection is deterministic
+from each source cell, so moving the map does not reshuffle the artwork.
+The warm light ink is intentionally adapted to FluoDex's existing dark map.
+Rebuild the atlas with `python3 scripts/generate-mountain-ink.py` (Pillow
+only). The illustrations are original paths and do not include any assets
+from the supplied reference map. As before, geographic precision is limited
+by the source grid; the icons are symbolic and not measurements of individual
+mountain outlines or exact individual peak elevations.
+
+
+### Sparse irregular mountain illustration (1.2.30)
+
+The elevation-derived footprint, full terrain-class grid and illustrated
+atlas are unchanged. The new symbol sampling is independent of the shaded
+area; reducing the number of icons does not remove any terrain from it.
+
+- Nine nested levels (`mountain_symbols_{1,2,4,8,16,32,64,128,256}.png`)
+  use pseudorandom candidate ordering and minimum anchor separation, including
+  across the antimeridian. Every anchor belongs to a nonzero terrain cell.
+  Grid blocks are used only for indexing, not placement. Sub-cell offsets
+  derived from a stable hash remove the visible regular alignment even at
+  the highest zoom.
+- At a given source level, the sparse levels contain about 23–33% of the
+  previous number of anchors. The renderer selects a level by zoom and window
+  size. Coarser anchors are retained on finer levels, so as detail becomes
+  visible it is added around existing symbols. Neither moving the viewport
+  nor reopening the program reshuffles their positions.
+- Height class, atlas variant and small size variations remain independent
+  of the viewport. The same sparse terrain layer serves both map screens.
+
+To reproduce only the symbol placement from the bundled classification,
+without downloading any elevation data:
+
+```sh
+python3 scripts/generate-mountain-points.py
+```
+
+The optional generator needs numpy, scipy and Pillow; normal Rust builds
+need none of these Python dependencies. The full terrain regeneration script also calls this generator.

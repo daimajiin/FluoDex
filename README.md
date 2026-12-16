@@ -23,6 +23,46 @@ Features
     
     Local Storage — collection data and photographs are stored locally, without requiring cloud services.
 
+### New in 1.2.31
+
+- **Linux x64 release builds:** GitHub Actions now packages a native Linux
+  executable in a portable tar.gz archive in addition to Windows and macOS.
+- **Automatic GitHub Releases:** pushing a `v*` tag builds all three
+  platforms, verifies the archives and publishes them with generated release
+  notes and SHA-256 checksums. Manual workflow runs produce downloadable
+  build artifacts without publishing a release. See GITHUB_ACTIONS.md.
+- The displayed application version now follows Cargo.toml directly.
+
+### New in 1.2.30
+
+- **Less crowded mountain map:** hills and mountain illustrations are now
+  distributed using deterministic, irregular point sampling instead of a
+  dense regular grid. At comparable detail levels there are approximately
+  three to four times fewer symbols. A minimum separation reduces crowding,
+  and fine detail is added around existing anchors as you zoom. The
+  geographic terrain footprint and four height classes remain unchanged.
+  Both map screens use the new offline symbol levels.
+
+### New in 1.2.29
+
+- **Vintage ink-style mountain artwork:** the geographic terrain footprint
+  introduced in 1.2.28 is retained, with a subtler sepia wash. Small rounded
+  hill strokes, irregular mountain profiles, open faces, dark-map-adapted
+  ink shading and larger high mountain groups replace faceted geometric icons.
+  The original sprite atlas includes six variants for each of four height
+  classes. Each symbol is selected deterministically from the same
+  elevation-derived terrain cells. The map remains fully offline.
+
+### New in 1.2.28
+
+- **Illustrated offline mountain terrain:** the map now shades the geographic
+  extent of rugged terrain derived from real elevation data (GMT / SRTM15+)
+  and places small rounded hills and progressively taller illustrated
+  mountain symbols directly on those areas. More detail appears as the map
+  is zoomed. The Mountains switch works on both map screens. Terrain and
+  symbols are generalized from the five-arc-minute grid, not exact survey
+  boundaries. All personal color tags and existing records are unchanged.
+
 ### New in 1.2.27
 
 - Fixed Rust borrow error E0499 in specimen details by saving color-tag changes after both detail columns have been drawn.

@@ -8,7 +8,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/licenses"
 install -m 755 "target/$target/release/fluodex" "$app/Contents/MacOS/FluoDex"
 cp assets/app.icns "$app/Contents/Resources/app.icns"
-cp assets/MAP_DATA_ATTRIBUTION.md assets/NATURAL_EARTH_LICENSE.txt "$app/Contents/Resources/"
+cp assets/MAP_DATA_ATTRIBUTION.md assets/NATURAL_EARTH_LICENSE.txt LICENSE "$app/Contents/Resources/"
 cp assets/licenses/* "$app/Contents/Resources/licenses/"
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
