@@ -21,14 +21,17 @@ jobs:
           - name: Windows x64
             os: windows-latest
             target: x86_64-pc-windows-msvc
+            artifact: fluodex-build-windows-x64
             archive: FluoDex-Windows-x64.zip
           - name: macOS Apple Silicon
             os: macos-latest
             target: aarch64-apple-darwin
+            artifact: fluodex-build-macos-arm64
             archive: FluoDex-macOS-Apple-Silicon.zip
           - name: Linux x64
             os: ubuntu-22.04
             target: x86_64-unknown-linux-gnu
+            artifact: fluodex-build-linux-x64
             archive: FluoDex-Linux-x64.tar.gz
     env:
       CARGO_TERM_COLOR: always
@@ -85,12 +88,27 @@ jobs:
         shell: bash
         run: bash scripts/package-linux.sh "${{ matrix.target }}"
 
-      # These archives are already compressed; upload them without an outer ZIP.
+      - name: Verify package before upload
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="dist/${{ matrix.archive }}"
+          if [[ ! -s "$archive" ]]; then
+            echo "::error::Missing or empty build archive: $archive"
+            ls -la dist || true
+            exit 1
+          fi
+          ls -lh "$archive"
+
+      # Use normal ZIP-backed Actions artifacts so download-artifact extracts
+      # the original release archive by its exact filename. Skip recompression.
       - name: Upload build
         uses: actions/upload-artifact@v7
         with:
+          name: ${{ matrix.artifact }}
           path: dist/${{ matrix.archive }}
-          archive: false
+          archive: true
+          compression-level: 0
           overwrite: true
           if-no-files-found: error
 
@@ -109,31 +127,59 @@ jobs:
       - name: Download Windows archive
         uses: actions/download-artifact@v8
         with:
-          name: FluoDex-Windows-x64.zip
-          path: release-assets
+          name: fluodex-build-windows-x64
+          path: ${{ github.workspace }}/downloaded/windows
       - name: Download macOS archive
         uses: actions/download-artifact@v8
         with:
-          name: FluoDex-macOS-Apple-Silicon.zip
-          path: release-assets
+          name: fluodex-build-macos-arm64
+          path: ${{ github.workspace }}/downloaded/macos
       - name: Download Linux archive
         uses: actions/download-artifact@v8
         with:
-          name: FluoDex-Linux-x64.tar.gz
-          path: release-assets
+          name: fluodex-build-linux-x64
+          path: ${{ github.workspace }}/downloaded/linux
 
-      - name: Validate release assets and create checksums
+      - name: Collect and validate release assets
         shell: bash
-        working-directory: release-assets
         run: |
           set -euo pipefail
-          for archive in FluoDex-Windows-x64.zip FluoDex-macOS-Apple-Silicon.zip FluoDex-Linux-x64.tar.gz; do
-            test -s "$archive"
-          done
+          cd "$GITHUB_WORKSPACE"
+          echo "Downloaded artifact contents (relative path and size):"
+          if [[ ! -d downloaded ]]; then
+            echo "::error::Artifact download directory is missing: $GITHUB_WORKSPACE/downloaded"
+            exit 1
+          fi
+          find downloaded -type f -printf '%p (%s bytes)\n' | sort
+          mkdir -p release-assets
+
+          # Explicitly copy the real release file from each separately
+          # extracted Actions artifact. Never publish its ZIP wrapper.
+          collect() {
+            local platform="$1" filename="$2"
+            local source="downloaded/$platform/$filename"
+            if [[ ! -f "$source" || ! -s "$source" ]]; then
+              echo "::error::Missing or empty release archive: $source"
+              return 1
+            fi
+            cp -- "$source" "release-assets/$filename"
+            echo "Collected $filename"
+          }
+
+          collect windows FluoDex-Windows-x64.zip
+          collect macos FluoDex-macOS-Apple-Silicon.zip
+          collect linux FluoDex-Linux-x64.tar.gz
+
+          cd release-assets
+          echo "Validating Windows archive..."
           unzip -tq FluoDex-Windows-x64.zip
+          echo "Validating macOS archive..."
           unzip -tq FluoDex-macOS-Apple-Silicon.zip
+          echo "Validating Linux archive..."
           tar -tzf FluoDex-Linux-x64.tar.gz
           sha256sum FluoDex-Windows-x64.zip FluoDex-macOS-Apple-Silicon.zip FluoDex-Linux-x64.tar.gz > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          ls -lh
 
       - name: Publish tagged release
         shell: bash
@@ -141,6 +187,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
           gh release create "$GITHUB_REF_NAME" \
             release-assets/FluoDex-Windows-x64.zip \
             release-assets/FluoDex-macOS-Apple-Silicon.zip \

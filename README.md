@@ -23,6 +23,15 @@ Features
     
     Local Storage — collection data and photographs are stored locally, without requiring cloud services.
 
+### New in 1.2.32
+
+- **Reliable release artifact transfer:** all three platform packages now
+  use standard ZIP-backed Actions artifacts with distinct transfer names.
+  The publishing job downloads each into a separate directory, checks
+  filenames and sizes, validates the archives and verifies the checksums
+  before publishing. Missing packages now produce explicit error messages.
+  Application code and bundled data are unchanged.
+
 ### New in 1.2.31
 
 - **Linux x64 release builds:** GitHub Actions now packages a native Linux
