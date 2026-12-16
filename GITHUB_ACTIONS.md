@@ -2,7 +2,7 @@
 
 В корне репозитория должны находиться `Cargo.toml`, `Cargo.lock`, `build.rs`,
 `src/`, `assets/`, `scripts/`, `.github/workflows/build.yml` и остальные
-файлы проекта. Не забудьте скрытую папку `.github`.
+файлы проекта. Не забудьте скрытые папки `.github` и `.cargo`.
 
 ## Автоматический релиз по тегу
 
@@ -13,8 +13,8 @@
    для текущей версии:
 
    ```bash
-   git tag -a v1.2.33 -m "Release 1.2.33"
-   git push origin v1.2.33
+   git tag -a v1.2.34 -m "Release 1.2.34"
+   git push origin v1.2.34
    ```
 
 3. В Actions автоматически запустится **Build FluoDex**. Три платформы
@@ -73,6 +73,29 @@ Wayland с системными графическими библиотекам�
 ```bash
 sha256sum -c SHA256SUMS.txt
 ```
+
+## Самодостаточная сборка Windows x64
+
+Начиная с 1.2.34, конфигурация `.cargo/config.toml` включает
+`-C target-feature=+crt-static` только для `x86_64-pc-windows-msvc`.
+MSVC CRT компонуется статически; bundled SQLite также использует статический
+CRT через C-компилятор. Для release-сборки Windows x64 отсутствие флага
+вызывает ошибку компиляции. Не переопределяйте его через RUSTFLAGS.
+
+Ручная сборка из корня проекта в Windows (с установленными Rust и MSVC Build Tools):
+
+```powershell
+cargo build --locked --release --target x86_64-pc-windows-msvc
+pwsh -File scripts/verify-windows-runtime.ps1 -Executable target/x86_64-pc-windows-msvc/release/fluodex.exe
+```
+
+GitHub Actions автоматически выполняет ту же проверку перед упаковкой:
+DUMPBIN /IMPORTS выводит обычные и отложенные импорты DLL. Если EXE всё
+ещё импортирует VCRUNTIME140.dll, MSVCP140.dll или другую версионную
+библиотеку Visual C++ Redistributable, задача прекращается, а релиз
+не публикуется. Системные DLL Windows и графические драйверы по-прежнему
+требуются. Для ранее выпущенных сборок пользователь может установить
+официальный Microsoft Visual C++ Redistributable x64.
 
 ## Иконки
 

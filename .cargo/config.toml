@@ -1,0 +1,6 @@
+# Link the Microsoft C/C++ runtime into the Windows x64 executable.
+# Other targets keep their normal platform-specific linking behavior.
+# Use an explicit --target when building Windows so host build scripts
+# and procedural macros keep their ordinary host linkage.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

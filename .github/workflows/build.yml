@@ -64,6 +64,11 @@ jobs:
         shell: bash
         run: cargo build --locked --release --target "${{ matrix.target }}"
 
+      - name: Verify Windows CRT linkage
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/verify-windows-runtime.ps1 -Executable "target/${{ matrix.target }}/release/fluodex.exe"
+
       - name: Package Windows executable
         if: runner.os == 'Windows'
         shell: pwsh

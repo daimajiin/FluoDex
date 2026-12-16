@@ -1,5 +1,12 @@
 #![cfg_attr(all(target_os = "windows", not(debug_assertions)), windows_subsystem = "windows")]
 
+// Windows x64 distributions must not depend on a separately installed
+// MSVC runtime. Cargo's target-scoped config enables this feature; fail
+// early if an external RUSTFLAGS override accidentally removes it.
+#[cfg(all(target_os = "windows", target_arch = "x86_64", target_env = "msvc",
+    not(debug_assertions), not(target_feature = "crt-static")))]
+compile_error!("Windows x64 release builds require -C target-feature=+crt-static (see .cargo/config.toml).");
+
 mod app_settings;
 mod catalog;
 mod db;

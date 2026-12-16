@@ -23,6 +23,16 @@ Features
     
     Local Storage — collection data and photographs are stored locally, without requiring cloud services.
 
+### New in 1.2.34
+
+- **Self-contained Windows x64 runtime:** Windows MSVC release builds link the
+  C runtime statically using the target-specific Cargo configuration in
+  `.cargo/config.toml`. A compile-time guard prevents accidentally removing
+  the flag; GitHub Actions checks normal and delay-loaded DLL imports with
+  DUMPBIN before packaging to prevent accidental dependencies on versioned
+  Visual C++ Redistributable DLLs such as VCRUNTIME140.dll. Linux and macOS
+  build settings and collection data formats are unchanged.
+
 ### New in 1.2.33
 
 - **Independent collection folders:** Settings → Data Storage can open an
