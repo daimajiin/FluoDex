@@ -13,8 +13,8 @@
    для текущей версии:
 
    ```bash
-   git tag -a v1.2.34 -m "Release 1.2.34"
-   git push origin v1.2.34
+   git tag -a v1.2.35 -m "Release 1.2.35"
+   git push origin v1.2.35
    ```
 
 3. В Actions автоматически запустится **Build FluoDex**. Три платформы

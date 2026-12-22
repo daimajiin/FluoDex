@@ -1,17 +1,17 @@
 # FluoDex offline mineral-name and fluorescence catalog
-# Name casing is normalized to sentence case; IMA/VARIETY classification is retained.
-# Source: Fluomin Pocket Guide, https://www.fluomin.org/uk/poche.php
-# Wavelength mapping: 365 nm = LW, 320 nm = MW, 254 nm = SW.
-# For minerals with detailed fiche color lists already in the previous catalog, all recorded colors are preserved.
-# Other entries use the representative color(s) listed in Fluomin's Pocket Guide.
-# An empty wavelength means no color is listed in the Pocket Guide; it does not prove the mineral is non-fluorescent.
-# 'Not fluorescent' is recorded only where the Pocket Guide explicitly states it.
+# Complete Fluomin list: https://fluomin.org/uk/list.php?liste=1 (2026-12-22)
+# Source reports 1,153 rows, 1,152 unique case-insensitive names (Lizardite occurs twice).
+# Earlier names absent from the source snapshot are kept for compatibility.
+# IMA/VARIETY follows the list's capitalization convention; VARIETY includes synonyms and other non-IMA names.
+# Existing UV colors retained from the Pocket Guide: https://www.fluomin.org/uk/poche.php
+# Missing colors mean not recorded here, not necessarily non-fluorescent.
 # Format: Mineral name|IMA or VARIETY|365:Color1,Color2|320:Color1|254:Color1
 Abernathyite|IMA|365:Green|320:Green|254:Green
 Achroite|VARIETY|365:Blue|320:Yellow
 Actinolite|IMA|254:Orangy yellow
 Adamite|IMA|365:Green,Greenish,Greenish White|320:Green,Yellowish Green,Greenish,Greenish White|254:Green,Yellowish Green,Greenish,Greenish White
 Adipocerite|VARIETY|365:Yellowish White|254:Yellowish White
+Adolfpateraite|IMA
 Adularia|VARIETY|254:Red
 Afghanite|IMA|365:Yellow|320:Orange Red|254:Orange
 Afwillite|IMA|365:White|254:White
@@ -21,21 +21,34 @@ Agrellite|IMA|365:Pink|320:Violet Pink|254:Violet Pink
 Agricolaite|IMA|365:Green|320:Green|254:Green
 Alabaster|VARIETY|365:White|254:White
 Albite|IMA|365:Red,White,Yellowish White,Violet Red,Violet Pink,Pink,Blue,Bluish|320:Red,Violet Red,Violet Pink,Pink|254:Red,White,Yellowish White,Orange,Violet Red,Violet Pink,Pink,Green
+Albrechtschraufite|IMA
 Aldermanite|IMA|365:Green|254:Green
+Aleksandrovite|IMA
+Alexandrite|VARIETY
+Allingite|VARIETY
 Allophane|IMA|365:Blue|254:Greenish Yellow
+Alluaivite|IMA
 Alstonite|IMA|365:Orangy yellow|254:Yellowish White
 Aluminite|IMA|365:White|254:White
 Alunite|IMA|365:Yellowish White|254:Yellowish White
 Alunogen|IMA|365:Yellowish White|254:Red
+Alvite|VARIETY
+Alwilkinsite-(Y)|IMA
 Amazonite|VARIETY|254:Red
+Ambatoarinite|VARIETY
 Amber|IMA|365:Bluish White|254:Yellowish White
 Amblygonite|IMA|365:Yellowish White|254:Yellowish White
+Ambrite|VARIETY
 Ameghinite|IMA|365:Bluish White|254:Bluish White
 Amesite-2a|IMA|365:Red
 Amethyst|VARIETY|254:Green
+Aminoffite|IMA
 Ammolite|VARIETY|365:Yellowish White|254:Yellowish White
+Ammoniomathesiusite|IMA
+Ammoniozippeite|IMA
 Analcime|IMA|365:Green|320:Green|254:Green
 Anapaite|IMA|365:Green|254:Green
+Ancylite-(Ce)|IMA
 Andalusite|IMA|365:Red|254:Greenish
 Andersonite|IMA|365:Bluish Green|320:Bluish Green|254:Bluish Green
 Andesine|IMA|320:Violet|254:Red
@@ -47,62 +60,357 @@ Anorthoclase|IMA|365:Orange|320:Violet|254:Yellowish White
 Anthoinite|IMA|254:Yellow
 Anthophyllite|IMA|365:Violet Pink|320:Violet Pink|254:Violet Pink
 Antigorite|IMA|254:Blue
+Anyolite|VARIETY
 Apatite|VARIETY|365:Pale Yellow|320:Violet|254:Orangy yellow
+Aphthitalite|IMA
 Apophyllite|VARIETY|365:Yellowish White|320:Blue|254:Greenish
+Aqualite|IMA
 Aquamarine|VARIETY|365:Green|254:Green
 Aragonite|IMA|365:Yellowish White,White,Bluish White,Pinkish White,Orange,Orange Red,Red,Violet Red,Violet Pink,Pink,Salmon Pink,Blue,Greenish White|320:Pink,White,Bluish White,Yellowish White,Pinkish White,Pale Yellow,Orange Red,Red,Violet Red,Violet Pink,Salmon Pink,Greenish White,Yellowish|254:Bluish White,White,Yellowish White,Pinkish White,Pale Yellow,Orange,Orange Red,Red,Violet Red,Violet Pink,Pink,Salmon Pink,Yellowish Green,Green,Greenish White,Yellowish
+Arctite|IMA
 Arfvedsonite|IMA|365:Orange
+Aristarainite|IMA
+Arsenuranospathite|IMA
+Arsenuranylite|IMA
 Artinite|IMA|365:Bluish White|320:Orange|254:Bluish White
 Ascharite|VARIETY
+Ashoverite|IMA
 Attapulgite|VARIETY
 Augite|IMA|254:Orangy yellow
 Austinite|IMA|365:Greenish White|254:Green
 Autunite|IMA|365:Green|320:Green|254:Green
+Axinite|VARIETY
+Axinite-(Mg)|IMA
+Axinite-(Mn)|IMA
+Bacillarite|VARIETY
 Baddeleyite|IMA|254:Green
+Baghdadite|IMA
+Bakerite|IMA
+Banalsite|IMA
+Baratovite|IMA
+Bario-olgite|IMA
+Barrerite|IMA
+Barsanovit|VARIETY
+Barylite|IMA
+Barysilite|IMA
 Baryte|IMA|365:Yellowish White,Bluish White,Pale Yellow,Orangy Yellow,Orange,Greenish White,Yellowish|320:Yellowish White,Bluish White,Pale Yellow,Orangy Yellow,Orange,Greenish White,Yellowish|254:Yellowish White,Bluish White,Pale Yellow,Orangy Yellow,Orange,Salmon Pink,Greenish White,Yellowish
 Barytine|VARIETY|365:Yellowish White|320:Yellowish White|254:Yellowish White
+Barytocalcite|IMA
+Basaluminite|VARIETY
+Bassanite|IMA
 Bassetite|IMA
 Bastnaesite-(ce)|IMA|365:Orange|254:White
+Bavenite|IMA
 Bayleyite|IMA|365:Bluish Green|320:Bluish Green|254:Bluish Green
+Bazirite|IMA
+Becquerelite|IMA
+Beekite|VARIETY
+Belakovskiite|IMA
+Bementite|IMA
 Benitoite|IMA|365:Red|254:Bluish White
+Benstonite|IMA
+Berezanskite|IMA
+Bergenite|IMA
+Bergslagite|IMA
+Bertrandite|IMA
 Beryl|IMA|365:Orangy yellow|254:Orangy yellow
 Beryllite|IMA|365:Bluish|320:Bluish White|254:Bluish White
 Beryllonite|IMA|365:Yellowish White|320:Greenish White|254:Greenish White
+Berzeliite|IMA
+Beshtauite|IMA
+Beta-uranophane|VARIETY
+Beta-uranopilite|VARIETY
+Beta-uranotile|VARIETY
+Beta-willemite|VARIETY
+Bianchite|IMA
+Bicchulite|IMA
+Bikitaite|IMA
 Billietite|IMA|365:Green|254:Greenish
+Biphosphammite|IMA
+Bityite|IMA
+Blatonite|IMA
+Blende|VARIETY
+Bloedite|IMA
+Bluelizardite|IMA
+Bobcookite|IMA
+Bobdownsite|VARIETY
+Boehmite|IMA
+Bolivarite|IMA
+Boltwoodite|IMA
 Borax|IMA|365:Yellowish White|254:Yellowish White
+Boronatrocalcite|VARIETY
+Botryogen|IMA
+Bowenite|VARIETY
+Branchite|IMA
+Brandisite|VARIETY
+Brandtite|IMA
+Brannockite|IMA
+Braunite|IMA
+Brewsterite-ba|IMA
+Britholite-(Ce)|IMA
+Brockite|IMA
+Bromellite|IMA
+Bromlite|VARIETY
 Brucite|IMA|365:Bluish White|320:Bluish White|254:Bluish White
+Brunckite|VARIETY
 Brushite|IMA|365:Yellow|254:Yellow
+Buchite|VARIETY
+Burbankite|IMA
+Burkeite|IMA
+Burmite|VARIETY
+Burpalite|IMA
+Burtite|IMA
+Buryatite|IMA
+Bustamite|IMA
+Byssolite|VARIETY
+Cacholong|VARIETY
+Cahnite|IMA
+Cairncrossite|IMA
 Calamine|VARIETY|365:Yellowish White|320:Yellowish White|254:Blue
+Calciohilairite|IMA
+Calciothomsonite|VARIETY
+Calcioursilite|IMA
 Calcite|IMA|365:Pink,White,Bluish White,Yellowish White,Pinkish White,Yellow,Orangy Yellow,Orange,Orange Red,Red,Violet Red,Violet Pink,Salmon Pink,Greenish Yellow,Blue,Violet,Greenish White,Violet Blue,Purple Pink,Sky-Blue|320:Red,White,Bluish White,Yellowish White,Pinkish White,Pale Yellow,Orange Red,Violet Red,Violet Pink,Pink,Salmon Pink,Yellowish Green,Greenish Blue,Greenish White,Yellowish,Sky-Blue|254:Blue,White,Bluish White,Yellowish White,Pinkish White,Pale Yellow,Orangy Yellow,Orange,Orange Red,Red,Violet Red,Violet Pink,Pink,Salmon Pink,Green,Greenish,Bluish,Greenish White,Violet Blue,Yellowish,Purple Pink,Sky-Blue
+Calcium catapleiite|IMA
+Calcium edingtonite|VARIETY
+Calcium larsenite|VARIETY
+Calcozincite|VARIETY
+Calcurmolite|IMA
+Californite|VARIETY
+Calomel|IMA
+Camsellite|VARIETY
+Canasite|IMA
+Canavesite|IMA
+Cancrinite|IMA
+Cancrisilite|IMA
+Caracolite|IMA
+Carboborite|IMA
+Carbonate-fluorapatite|IMA
+Carbonate-hydroxylapatite|IMA
+Carletonite|IMA
+Carnallite|IMA
 Carnotite|IMA|365:Green|254:Green
+Carpathite|IMA
+Caryinite|IMA
+Caryopilite|VARIETY
 Cassiterite|IMA|254:Yellow
+Catapleiite|IMA
+Cedarite|VARIETY
 Cejkaite|IMA|365:Green|254:Green
+Celestine|VARIETY
 Celestite|IMA|365:Bluish White|320:Bluish White|254:Bluish White
 Celsian|IMA|365:Blue|320:Blue|254:Blue
 Cerussite|IMA|365:Yellowish White|320:Yellow|254:Yellow
+Cervantite|IMA
+Cesstibtantite|IMA
 Chabazite-ca|IMA|365:Green|254:Green
+Chadwickite|IMA
 Chalcedony|VARIETY|365:Greenish White|254:Green
+Chapinite|VARIETY
+Charlesite|IMA
 Charoite|IMA|254:Red
+Chelyabinskite|IMA
+Chemawinite|VARIETY
 Chernikovite|IMA|365:Green|320:Green|254:Green
+Chert|VARIETY
+Chiastolite|VARIETY
+Chillagite|VARIETY
+Chistyakovaite|IMA
+Chkalovite|IMA
+Chlorapatite|IMA
+Chlorargyrite|IMA
 Chlorophane|VARIETY|365:Greenish White|254:Greenish White
+Chondrodite|IMA
+Chrome-cerussite|VARIETY
+Chrome-tremolite|VARIETY
+Chromepidote|VARIETY
+Chrysoberyl|IMA
+Churchite-(Y)|IMA
+Cleavelandite|VARIETY
+Cleiophane|VARIETY
+Clinobisvanite|IMA
+Clinochlore|IMA
+Clinochrysotile|IMA
+Clinohedrite|IMA
+Clinohumite|IMA
+Clinoptilolite-ca|IMA
+Clinozoisite|IMA
+Clintonite|IMA
+Cobalt-zippeite|IMA
+Cobaltocalcite|VARIETY
+Colemanite|IMA
+Colerainite|IMA
+Collinsite|IMA
+Collophane|VARIETY
+Collyrite|VARIETY
+Compreignacite|IMA
+Confolensite|VARIETY
+Cookeite|IMA
+Copal|VARIETY
+Corderoite|IMA
+Cordierite|IMA
+Corundum|IMA
+Coskrenite-(Ce)|IMA
+Cotunnite|IMA
+Cowlesite|IMA
+Crandallite|IMA
+Crawfordite|IMA
+Creedite|IMA
+Crestmoreite|VARIETY
+Cristobalite|IMA
+Cryolite|IMA
+Cryolithionite|IMA
+Cummingtonite|IMA
+Cupro austinite|VARIETY
+Cupro-adamite|VARIETY
+Cuproartinite|VARIETY
+Cuprohydromagnesite|VARIETY
+Cuproscheelite|VARIETY
+Cuprotungstite|IMA
+Curtisite|VARIETY
+Cuspidine|IMA
+Cyanite|IMA
+Cymrite|IMA
+Cyrtolite|VARIETY
+Dahllite|VARIETY
+Dakeite|VARIETY
+Dalyite|IMA
 Danburite|IMA|365:Blue|254:Blue
+Darapskite|IMA
+Datolite|IMA
+Dawsonite|IMA
+Delatynite|VARIETY
+Delawarite|VARIETY
+Delhayelite|IMA
+Desmine|VARIETY
+Deweylite|VARIETY
+Dewindtite|IMA
 Diamond|IMA|365:Blue
+Diaspore|IMA
+Diatomite|VARIETY
+Dickite|IMA
+Diderichite|VARIETY
+Dinite|IMA
+Diopside|IMA
+Dipyre|VARIETY
+Disthene|VARIETY
 Dolomite|IMA|365:Yellowish White|320:Yellowish White|254:Yellowish White
+Donnayite-(Y)|IMA
+Doyleite|IMA
+Dravite|IMA
+Dresserite|IMA
+Dumontite|IMA
+Dumortierite|IMA
+Dundasite|IMA
+Duxite|VARIETY
+Dypingite|IMA
+Dysodile|VARIETY
+Ecdemite|IMA
+Edenite|IMA
+Efremovite|IMA
+Ekanite|IMA
+Ekaterinite|IMA
+Elaterite|VARIETY
+Elbaite|IMA
+Eleolite|VARIETY
+Ellestadite|VARIETY
+Ellweilerite|VARIETY
+Elpidite|IMA
+Embolite|VARIETY
+Emerald|VARIETY
+Endlichite|VARIETY
+Enstatite|IMA
+Eosphorite|IMA
+Epi-ianthinite|VARIETY
+Epidote|IMA
+Epistilbite|IMA
+Epistolite|IMA
+Epsomite|IMA
+Erzbergite|VARIETY
+Esctropite|VARIETY
+Esperite|IMA
+Ettringite|IMA
+Euclase|IMA
+Eucolite|VARIETY
+Eucryptite|IMA
+Eudialyte|IMA
+Eudidymite|IMA
+Evansite|IMA
+Evenkite|IMA
+Ewaldite|IMA
+Exotzamite|VARIETY
+Eylettersite|IMA
+Ezcurrite|IMA
+Fabianite|IMA
+Faizievite|IMA
+Faujasite-ca|IMA
+Fedorite|IMA
+Feldspar|VARIETY
+Felsobanyaite|IMA
+Fermiite|IMA
+Ferrierite-K|IMA
+Ferrokentbrooksite|IMA
+Fersmanite|IMA
+Fersmite|IMA
+Feynmanite|IMA
+Fichtelite|IMA
+Flagstaffite|IMA
+Flint|VARIETY
+Florencite-(Ce)|IMA
+Flos ferri|VARIETY
+Fluellite|IMA
+Fluoborite|IMA
+Fluor-uvite|IMA
+Fluorapatite|IMA
+Fluorapophyllite|IMA
+Fluorellestadite|IMA
+Fluorine|VARIETY
 Fluorite|IMA|365:Blue,Bluish White,Yellowish White,Pale Yellow,Yellow,Tawn,Red,Violet Pink,Green,Greenish,Violet,Greenish White,Violet Blue,Yellowish|320:Blue,Green|254:Blue,White,Bluish White,Yellowish White,Pale Yellow,Yellow,Tawn,Red,Green,Greenish,Bluish Green,Violet,Greenish White,Violet Blue,Yellowish
+Fluoro-edenite|IMA
+Foggite|IMA
+Fontanite|IMA
+Formicaite|IMA
+Forsterite|IMA
+Foshagite|IMA
+Fossils|VARIETY
+Fowlerite|IMA
+Fraipontite|IMA
+Francolite|VARIETY
+Franconite|IMA
+Freitalite|IMA
+Fresnoite|IMA
+Fundylite|VARIETY
+Furongite|IMA
+Gageite|IMA
+Gaidonnayite|IMA
+Ganomalite|IMA
+Garnet|VARIETY
+Gaspeite|IMA
+Gastunite|VARIETY
 Gaultite|IMA|254:Green
 Gaylussite|IMA|365:Yellowish White|320:Pink|254:Yellowish White
 Gearksutite|IMA|365:Yellowish White|254:Red
+Gedanite|VARIETY
+Gedano-succinite|VARIETY
 Genthelvite|IMA|365:Green|320:Pink|254:Green
 Gerstmannite|IMA|365:Greenish|320:Not fluorescent|254:Not fluorescent
 Geschieberite|IMA|365:Yellowish Green|254:Yellowish Green
+Geyserite|VARIETY
 Gibbsite|IMA|365:Yellowish White|320:Yellowish White|254:Yellowish White
+Giobertite|VARIETY
 Giorgiosite|IMA|365:Violet|254:Violet
 Gismondine|IMA|365:White|254:Green
 Gittinsite|IMA|254:Yellowish White
+Gjerdingenite-na|IMA
+Glaserite|VARIETY
 Glauberite|IMA|365:Yellow|254:Yellow
+Glendonite|VARIETY
+Gmelinite-ca|IMA
 Gobbinsite|IMA|365:Not fluorescent|320:Not fluorescent|254:Bluish White
 Gonnardite|IMA|365:Pinkish White|320:Pinkish White|254:Pinkish White
+Gorgeyite|IMA
 Goshenite|VARIETY|254:Bluish White
+Gotzenite|IMA
 Gowerite|IMA|365:White
 Greenockite|IMA|365:Orangy yellow|254:Orangy yellow
 Griceite|IMA|365:Pale Yellow|320:Pale Yellow|254:Pale Yellow
@@ -111,7 +419,9 @@ Grossular|IMA|365:Red,Bluish White,Violet Red,Pink,Salmon Pink|320:Red,Bluish Wh
 Grumantite|IMA|254:Bluish White
 Guerinite|IMA|365:White|254:White
 Guilleminite|IMA|365:Yellowish Green
+Gummite|VARIETY
 Gurzhiite|IMA|365:Yellowish Green|254:Yellowish Green
+Gymnite|VARIETY
 Gypsum|IMA|365:Yellowish White|254:Bluish White
 Gyrolite|IMA|365:White|320:White|254:White
 Hackmanite|VARIETY|365:Orange,Orangy Yellow,Orange Red|320:Orange,Orangy Yellow|254:Orangy Yellow,Bluish White,Yellowish White,Orange,Yellowish
@@ -119,15 +429,212 @@ Haiweeite|IMA|365:Green|254:Green
 Halite|IMA|365:Orange Red|320:Red|254:Red
 Halloysite|IMA|365:Yellowish White|254:Greenish White
 Halotrichite|IMA|254:Bluish White
+Hambergite|IMA
 Hanksite|IMA|365:Yellowish White|254:Yellowish White
 Hardystonite|IMA|365:Violet Blue|320:Violet Blue|254:Violet Blue
+Harkerite|IMA
+Harmotome|IMA
+Harstigite|IMA
+Hartite|IMA
+Hatchettite|VARIETY
+Hausmannite|IMA
+Hauyne|IMA
+Hawleite|IMA
+Haynesite|IMA
+Hectorite|IMA
+Hedyphane|IMA
+Heinrichite|IMA
+Helvite|IMA
 Hemimorphite|IMA|365:Yellowish White|320:Yellowish White|254:Blue
+Herderite|IMA
+Herkimer diamond|VARIETY
+Hessonite|VARIETY
+Heulandite-ca|IMA
+Heulandite-na|IMA
+Hexagonite|VARIETY
+Hexahydrite|IMA
+Hibschite|IMA
+Hiddenite|VARIETY
+Hilairite|IMA
+Hillebrandite|IMA
+Hillite|IMA
+Hinsdalite|IMA
+Hiortdahlite|IMA
+Hodgkinsonite|IMA
+Hoelite|IMA
+Hokkaidoite|IMA
+Hokutolite|VARIETY
+Holdenite|IMA
+Holtite|IMA
+Hopeite|IMA
+Howlite|IMA
+Huanzalaite|IMA
+Hubnerite|IMA
+Humite|IMA
+Huntite|IMA
+Huttonite|IMA
+Hyalite|VARIETY
+Hyalophane|IMA
+Hyalotekite|IMA
+Hydro-herderite|VARIETY
+Hydroboracite|IMA
+Hydrocarbon|VARIETY
+Hydrocerusite|IMA
+Hydrodolomite|VARIETY
+Hydrogen autunite|VARIETY
+Hydroglauberite|IMA
+Hydrogrossular|VARIETY
+Hydroherderite|VARIETY
+Hydromagnesite|IMA
+Hydromagnocalcite|VARIETY
+Hydrophane|VARIETY
+Hydrotalcite|IMA
+Hydroxyapophyllite|IMA
+Hydroxykenomicrolite|IMA
+Hydroxylapatite|IMA
+Hydroxylborite|IMA
+Hydroxylherderite|IMA
+Hydrozincite|IMA
+Ianthinite|IMA
+Iddingsite|VARIETY
+Idocrase|VARIETY
+Idrialite|IMA
+Idrizite|VARIETY
+Inderborite|IMA
+Indigirite|IMA
+Inesite|IMA
+Inyoite|IMA
+Iranite|IMA
+Isokite|IMA
+Ivory|VARIETY
+Jachymovite|IMA
+Jadarite|IMA
+Jadeite|IMA
+Jagowerite|IMA
+Jarrowite|VARIETY
+Jasper|VARIETY
+Jennite|IMA
+Jeremejevite|IMA
+Jezekite|IMA
+Johachidolite|IMA
+Johannite|IMA
+Johannsenite|IMA
+Johnbaumite|IMA
+Joliotite|IMA
+Jonesite|IMA
+Junitoite|IMA
+Jurupaite|VARIETY
+Kalinite|IMA
+Kamotoite-(Y)|IMA
+Kaolinite|IMA
+Kapitsaite-(Y)|IMA
+Karibibite|IMA
+Karpatite|VARIETY
+Katayamalite|IMA
+Katoite|IMA
+Keldyshite|IMA
+Kenhsuite|IMA
+Kenyaite|IMA
+Kernite|IMA
+Kerolite|VARIETY
+Khibinskite|IMA
+Kimuraite-(Y)|IMA
+Kingite|IMA
+Kladnoite|IMA
+Klaprothite|IMA
+Kleinite|IMA
+Kogarkoite|IMA
+Kornerupine|IMA
+Kostylevite|IMA
+Kratochvilite|IMA
+Krauskopfite|IMA
+Ktypeite|VARIETY
+Kukisvumite|IMA
+Kuksite|IMA
+Kunzite|VARIETY
+Kurchatovite-M|IMA
+Kurnakovite|IMA
+Kutnahorite|VARIETY
+Kutnohorite|IMA
+Kyanite|VARIETY
+Kyanoxalite|IMA
+Labradorite|IMA
+Labyrinthite|IMA
+Lalondeite|IMA
+Lanarkite|IMA
+Langbeinite|IMA
+Lansfordite|IMA
+Lanthanite-(Ce)|IMA
+Lapis-lazuli|VARIETY
+Larimar|VARIETY
+Larisaite|IMA
+Larsenite|IMA
+Laumontite|IMA
+Laurionite|IMA
+Lazurite|IMA
+Leadhillite|IMA
+Legrandite|IMA
+Leifite|IMA
+Lennilite|VARIETY
+Leonhardite|VARIETY
+Leonite|IMA
+Leoszilardite|IMA
+Lepastrum|VARIETY
+Lepidolite|VARIETY
+Leucite|IMA
+Leucophanite|IMA
+Leucosphenite|IMA
+Leverrierite|VARIETY
+Levinsonite-(Y)|IMA
+Levyne-ca|IMA
+Libbyite|IMA
+Liberite|IMA
+Liebigite|IMA
+Lignite|VARIETY
+Limestone|VARIETY
+Linekite|IMA
+Lintisite|IMA
+Lisitsynite|IMA
+Lithiophilite|IMA
+Lithomarge|VARIETY
+Litvinskite|IMA
+Lizardite|IMA
+Londonite|IMA
+Lorenzenite|IMA
+Lovdarite|IMA
+Ludus helmontii|VARIETY
+Lueshite|IMA
+Lusernaite-(Y)|IMA
+Lussatite|VARIETY
+Lussierite|IMA
+Macdonaldite|IMA
+Macphersonite|IMA
+Magadiite|IMA
+Magnesioaxinite|VARIETY
+Magnesiohastingsite|IMA
+Magnesiohornblende|IMA
+Magnesioriebeckite|IMA
+Magnesiotaaffeite-2N'2S|IMA
+Magnesioursilite|IMA
+Magnesiozippeite|IMA
 Magnesite|IMA|365:Yellowish White|254:Bluish White
+Magnesium-zippeite|VARIETY
+Makatite|IMA
+Malacon|VARIETY
 Malayaite|IMA|365:Yellow|254:Yellowish White
 Maleevite|IMA|254:Blue
 Malinkoite|IMA|365:Greenish Yellow|254:Violet
+Malthacite|VARIETY
 Mammothite|IMA|365:Yellow
+Manganapatite|VARIETY
+Manganaxinite|VARIETY
+Manganoan-adamite|VARIETY
+Manganocalcite|VARIETY
+Manganocummingtonite|IMA
+Manganonordite-(Ce)|IMA
+Marble|VARIETY
 Margarite|IMA|365:Blue|254:Blue
+Margarosanite|IMA
 Marialite|IMA|365:Yellow|254:Orange
 Markeyite|IMA|365:Bluish Green
 Marshite|IMA|365:Red|320:Red|254:Red
@@ -138,41 +645,517 @@ Mathesiusite|IMA|365:Yellowish Green|254:Yellowish Green
 Matlockite|IMA|365:Yellow|254:Yellow
 Mattheddleite|IMA|254:Yellow
 Mcallisterite|IMA|365:Yellowish White|254:Yellowish White
+Mckelveyite-(Y)|IMA
 Mcnearite|IMA|365:Violet|254:Violet
+Megakalsilite|IMA
+Meionite|IMA
+Meisserite|IMA
+Meitnerite|IMA
+Melanophlogite|IMA
+Melanotekite|IMA
+Meliphanite|IMA
+Mellite|IMA
+Merwinite|IMA
+Mesolite|IMA
+Messelite|IMA
+Meta-ankoleite|IMA
+Meta-autunite|IMA
+Meta-uranocircite|IMA
+Meta-uranocircite II|IMA
+Meta-uranopilite|IMA
+Meta-uranospinite|IMA
+Metahaiweeite|IMA
+Metaheinrichite|IMA
+Metakirchheimerite|IMA
+Metalodevite|IMA
+Metamunirite|IMA
+Metanatro-autunite|IMA
+Metanovacekite|IMA
+Metasaleeite|IMA
+Metaschoderite|IMA
+Metaschoepite|IMA
+Metastudtite|IMA
+Metatyuyamunite|IMA
+Metauroxite|IMA
+Metavandendriesscheite|IMA
+Metavanmeersscheite|IMA
+Metavanuralite|IMA
+Metavoltine|IMA
+Metazellerite|IMA
+Metazeunerite|IMA
+Meteorite|VARIETY
+Meyerhofferite|IMA
+Meyrowitzite|IMA
+Mica|VARIETY
+Micheelsenite|IMA
+Microcline|IMA
+Microlite|IMA
+Milarite|IMA
+Mimetite|IMA
+Mineevite-(Y)|IMA
+Minehillite|IMA
+Minium|IMA
+Minyulite|IMA
+Mirabilite|IMA
+Miserite|IMA
+Mitridatite|IMA
+Mizzonite|VARIETY
+Moganite|IMA
+Moissanite|IMA
+Molybdoscheelite|VARIETY
+Monazite-(Ce)|IMA
+Monohydrocalcite|IMA
+Montebrasite|IMA
+Monteregianite-(Y)|IMA
+Monticellite|IMA
+Montmorillonite|IMA
+Montroyalite|IMA
+Moonstone|VARIETY
+Mordenite|IMA
+Moreauite|IMA
+Morganite|VARIETY
+Moskvinite-(Y)|IMA
+Mossottite|VARIETY
+Mullite|IMA
+Mundite|IMA
+Murakamiite|IMA
+Murmanite|IMA
+Muscovite|IMA
+Nabaphite|IMA
+Nacaphite|IMA
+Nacrite|IMA
+Nahcolite|IMA
+Nakauriite|IMA
+Nasonite|IMA
+Natisite|IMA
+Natrite|IMA
+Natroalunite|IMA
+Natrobistantite|IMA
+Natroboltwoodite|VARIETY
+Natrofairchildite|VARIETY
+Natrolite|IMA
+Natromarkeyite|IMA
+Natron|IMA
+Natrophosphate|IMA
+Natrouranospinite|VARIETY
+Natrozippeite|VARIETY
+Navrotskyite|IMA
+Nefedovite|IMA
+Neighborite|IMA
+Nekoite|IMA
+Nenadkevichite|IMA
+Neogastunite|VARIETY
+Nepheline|IMA
+Nesquehonite|IMA
+Newberyite|IMA
+Nicholsonite|VARIETY
+Nickel-zippeite|IMA
+Nifontovite|IMA
+Niocalite|IMA
+Niter|IMA
+Nitratine|IMA
+Nitscheite|IMA
+Nocerite|VARIETY
+Norbergite|IMA
+Nordenskioldine|IMA
+Nordite-(Ce)|IMA
+Nordstrandite|IMA
+Norsethite|IMA
+Northupite|IMA
+Noseane|IMA
+Noselite|VARIETY
+Novacekite|IMA
+Nyerereite|IMA
+Okenite|IMA
+Oldhamite|IMA
+Olgite|IMA
+Oligoclase|IMA
+Olmiite|IMA
+Olympite|IMA
+Onyx|VARIETY
+Opale|IMA
+Opalized wood (fossil)|VARIETY
+Oppenheimerite|IMA
+Orangite|VARIETY
+Orpheite|IMA
+Orthoclase|IMA
+Orthoserpierite|IMA
+Otavite|IMA
+Ottohahnite|IMA
+Oyelite|IMA
+Ozocerite|VARIETY
+P-veatchite|VARIETY
+Pabstite|IMA
+Pachnolite|IMA
+Palygorskite|IMA
+Pandermite|VARIETY
+Para-umbite|IMA
+Paracelsian|IMA
+Parahopeite|IMA
+Parakeldyshite|IMA
+Paralaurionite|IMA
+Paralstonite|IMA
+Paramarkeyite|IMA
+Paraniite-(Y)|IMA
+Paraschoepite|IMA
+Paravinogradovite|IMA
+Parawollastonite|VARIETY
+Pargasite|IMA
+Parvowinchite|IMA
+Pearl|VARIETY
+Pecto-prehnite|VARIETY
+Pectolite|IMA
+Peligotite|IMA
+Pendletonite|VARIETY
+Penfieldite|IMA
+Penkvilksite|IMA
+Pennantite|IMA
+Pennine|VARIETY
+Pentahydroborite|IMA
+Periclase|IMA
+Pericline|VARIETY
+Perlialite|IMA
+Perthite|VARIETY
+Petalite|IMA
+Petoskey stone|VARIETY
+Petroleum|VARIETY
+Pezzottaite|IMA
+Phacolite|VARIETY
+Pharmacolite|IMA
+Phenacite|IMA
+Phillipsite-ca|IMA
+Phlogopite|IMA
+Phoenicochroite|IMA
 Phosgenite|IMA|365:Yellow|254:Orange
+Phosphorite|VARIETY
 Phosphuranylite|IMA|365:Green
 Phuralumite|IMA|254:Yellowish Green
 Phurcalite|IMA|365:Yellowish Green|254:Yellowish Green
 Pickeringite|IMA|365:Yellowish White|254:Yellowish White
 Picromerite|IMA|365:White|254:Bluish White
+Picropharmacolite|IMA
+Pinite|VARIETY
 Pinnoite|IMA|365:White|254:White
 Pirssonite|IMA|365:Orange|254:Greenish Blue
 Plagioclase|VARIETY|254:Red
 Plasilite|IMA|365:Green|254:Green
 Plombierite|IMA|365:Yellowish White|254:Bluish White
+Plumballophane|VARIETY
+Plumbocalcite|VARIETY
 Plumbogummite|IMA
+Plumbojarosite|IMA
+Plumbonacrite|IMA
+Podlesnoite|IMA
+Poldervaartite|IMA
 Pollucite|IMA|365:Yellowish White|254:Orange
+Polylithionite|IMA
 Powellite|IMA|365:Yellowish White|254:Yellowish White
+Pravdite|VARIETY
 Prehnite|IMA|365:Yellowish White|320:Pale Yellow|254:Bluish White
+Preobrazhenskite|IMA
+Pretulite|IMA
 Priceite|IMA|365:Orangy yellow|254:Yellowish White
+Prismatine|IMA
+Probertite|IMA
 Prosopite|IMA|365:Bluish White|254:Orangy yellow
+Przhevalskite|IMA
+Pseudo-autunite|IMA
+Pseudogaylussite|VARIETY
+Pseudojohannite|IMA
+Pseudomarkeyite|IMA
+Pseudomeisserite-(NH4)|IMA
+Pseudowavellite|VARIETY
+Ptilolite|VARIETY
+Pyramidite|VARIETY
+Pyrobitumen|VARIETY
+Pyrochlore|IMA
+Pyromorphite|IMA
+Pyrope|IMA
+Pyrophyllite|IMA
 Quartz|IMA|365:Yellow|320:Yellow|254:Yellow
+Quincite (quincyite)|VARIETY
+Rabbittite|IMA
+Rabejacite|IMA
+Ramsayite|VARIETY
+Ranquilite|VARIETY
+Ranunculite|IMA
+Rapidcreekite|IMA
+Raspite|IMA
+Ravatite|IMA
+Ravite|IMA
+Reedmergnerite|IMA
+Refikite|IMA
+Reinerite|IMA
+Remondite-(Ce)|IMA
+Renardite|VARIETY
+Retinite|VARIETY
+Revdite|IMA
+Rhodizite|IMA
+Rhodochrosite|IMA
+Rhodolite|VARIETY
+Rhodonite|IMA
+Richterite|IMA
+Riversideite|IMA
+Roeblingite|IMA
+Rosenbuschite|IMA
+Rosenhahnite|IMA
+Rubellite|VARIETY
+Ruby|VARIETY
+Rumanite|VARIETY
+Rutherfordine|IMA
+Sabinaite|IMA
+Sabugalite|IMA
+Salammoniac|IMA
+Saleeite|IMA
+Salpeter|VARIETY
+Samfowlerite|IMA
+Sanbornite|IMA
+Sanidine|IMA
+Saponite|IMA
+Sapozhnikovite|IMA
+Sapphire|VARIETY
+Sassolite|IMA
+Satimolite|IMA
+Sazykinaite-(Y)|IMA
+Scapolite|VARIETY
+Scawtite|IMA
+Scenicite|IMA
+Schalenblende|VARIETY
 Scheelite|IMA|365:Violet Pink,White,Orangy Yellow,Orange,Violet Red|320:Red,Orange Red,Violet Red|254:Bluish White,White,Yellowish White,Pinkish White,Pale Yellow,Tawn,Yellowish
+Schoepite|IMA
+Schroeckingerite|IMA
+Schönite|VARIETY
+Scolecite|IMA
+Seaborgite|IMA
+Searlesite|IMA
+Selenite|VARIETY
+Sellaite|IMA
+Senarmontite|IMA
+Sepiolite|IMA
+Septaria|VARIETY
+Serpentine|VARIETY
+Severginite|VARIETY
+Sharpite|IMA
+Sheldrickite|IMA
+Shibkovite|IMA
+Shomiokite-(Y)|IMA
+Shortite|IMA
+Shumwayite|IMA
+Sillimanite|IMA
+Simetite|VARIETY
+Simmonsite|IMA
+Simonellite|IMA
+Simpsonite|IMA
+Sklodowskite|IMA
+Skorpionite|IMA
+Slawsonite|IMA
+Smithsonite|IMA
 Sodalite|IMA|365:Orange,Yellowish White,Orangy Yellow,Red,Violet Red,Violet Pink,Pink|254:Yellowish White,Orange,Violet Red,Violet Pink,Salmon Pink,Green
+Soddyite|IMA
+Sodium autunite|IMA
+Sodium boltwoodite|IMA
+Sodium uranospinite|IMA
+Sodium-zippeite|IMA
+Sogdianite|IMA
+Sombrerite|VARIETY
+Sorensenite|IMA
+Spadaite|IMA
+Spencerite|IMA
+Spessartine|IMA
 Sphalerite|IMA|365:Orange|320:Orange|254:Orange
+Sphene|VARIETY
 Spinel|IMA|365:Red|320:Red|254:Red
+Spinelle|IMA
+Spodumene|IMA
+Spurrite|IMA
+Starkeyite|IMA
+Steacyite|IMA
+Steatite|VARIETY
+Steedeite|IMA
+Steenstrupine-(Ce)|IMA
+Steigerite|IMA
+Stellerite|IMA
+Stevensite|IMA
+Stilbite-ca|IMA
+Stillwellite-(Ce)|IMA
+Stolzite|IMA
+Strassmannite|IMA
+Strelkinite|IMA
+Stroganovite|VARIETY
+Strontianite|IMA
+Strontio-aragonite|VARIETY
+Strontiocalcite|VARIETY
+Strontium-apatite|IMA
+Strunzite|IMA
+Studtite|IMA
+Succinite|VARIETY
+Sudoite|IMA
+Sulfohalite|IMA
+Sulphur|IMA
+Suolunite|IMA
+Susannite|IMA
+Svabite|IMA
+Svornostite|IMA
+Svyatoslavite|IMA
+Swartzite|IMA
+Swedenborgite|IMA
+Sylvinite|VARIETY
+Sylvite|IMA
+Szaibelyite|IMA
+Taaffeite|VARIETY
+Tacharanite|IMA
+Tadzhikite-(Ce)|IMA
+Tainiolite|IMA
+Talc|IMA
+Talmessite|IMA
+Taprobanite|VARIETY
+Taranakite|IMA
+Tarbuttite|IMA
+Tarnowitzite|VARIETY
+Tausonite|IMA
+Tawnawite|VARIETY
+Telyushenkoite|IMA
+Terlinguaite|IMA
+Terskite|IMA
+Tertschite|IMA
+Tetranatrolite|VARIETY
+Thalenite-(Y)|IMA
+Thaumasite|IMA
+Thenardite|IMA
+Thermonatrite|IMA
+Thinolite|VARIETY
+Thioelaterite|VARIETY
+Thomsonite-ca|IMA
+Thorikosite|IMA
+Thorite|IMA
+Thornasite|IMA
+Thorogummite|IMA
+Thorstite|VARIETY
+Threadgoldite|IMA
+Thucholite|VARIETY
+Thulite|VARIETY
+Tiffany stone|VARIETY
+Tilasite|IMA
+Tilleyite|IMA
+Tinaksite|IMA
+Tincalconite|IMA
+Tinguaite|VARIETY
+Tirodite|VARIETY
+Titanite|IMA
 Tobermorite|IMA|365:Yellowish White|254:White
 Topaze|IMA|365:Orange|254:Yellow
+Tounkite|IMA
 Tourmaline|VARIETY
+Travertin|VARIETY
 Tremolite|IMA|365:Orange|254:Orange Red
+Triangulite|IMA
+Tridymite|IMA
+Trimerite|IMA
+Tripoli|VARIETY
+Troegerite|IMA
 Trona|IMA
+Troostite|VARIETY
+Tsavorite|VARIETY
+Tschernichite-M|IMA
+Tugtulite|VARIETY
 Tugtupite|IMA|365:Orange|320:Pinkish White|254:Orange Red
+Tunellite|IMA
 Tunisite|IMA|365:Orange
+Turkestanite|IMA
+Turneaureite|IMA
 Turquoise|IMA|365:Bluish White
+Tuscanite|IMA
+Tveitite-(Y)|IMA
+Tychite|IMA
 Tyuyamunite|IMA|365:Green|254:Green
 Ulexite|IMA|365:White|254:White
+Umbite|IMA
+Uralborite|IMA
+Uralolite|IMA
+Uramarsite|IMA
+Uramphite|IMA
 Uranocircite|IMA
+Uranoclite|IMA
+Uranophane|IMA
+Uranophane-beta|IMA
+Uranopilite|IMA
+Uranospathite|IMA
+Uranospinite|IMA
+Uranothallite|VARIETY
+Uranothorite|VARIETY
+Uroxite|IMA
+Ursilite|VARIETY
+Ussingite|IMA
+Uvarovite|IMA
+Uvite|IMA
+Valchovite|VARIETY
+Vanadinite|IMA
+Vandenbrandeite|IMA
+Vandendriesscheite|IMA
+Vanmeersscheite|IMA
+Vanuralite|IMA
+Vanuxemite|VARIETY
+Vapnikite|IMA
+Variscite|IMA
+Vaterite|IMA
+Vauxite|IMA
+Vayrynenite|IMA
+Veatchite-p|VARIETY
+Vesuvianite|IMA
+Villiaumite|IMA
+Vinogradovite|IMA
+Vitusite-(Ce)|IMA
+Vladimirite|IMA
+Vlasovite|IMA
+Voglite|IMA
+Voltzite|VARIETY
+Vuonnemite|IMA
+Wadeite|IMA
+Walchovite|VARIETY
+Walstromite|IMA
+Wavellite|IMA
+Websterite|VARIETY
+Weddellite|IMA
+Weeksite|IMA
+Weinschenkite|VARIETY
+Weloganite|IMA
+Wernerite|VARIETY
+Wetherillite|IMA
+Wheelerite|VARIETY
+Whewellite|IMA
+Whitlockite|IMA
+Wickenburgite|IMA
+Wickmanite|IMA
+Wiedgerite|VARIETY
+Wightmanite|IMA
+Wilkeite|VARIETY
 Willemite|IMA|365:Green|320:Green|254:Green
+Witherite|IMA
+Wohlerite|IMA
+Wollastonite|IMA
+Wollastonite-2m|VARIETY
 Wulfenite|IMA|365:Red
+Wurtzite-2H|IMA
+Wurtzite-4H|IMA
+Xenotime-(Y)|IMA
+Xonotlite|IMA
+Xylocryptite|VARIETY
+Yaroslavite|IMA
+Yingjiangite|IMA
+Yooperlite|VARIETY
+Youngite|VARIETY
+Yttrocerite|VARIETY
+Yttrofluorite|VARIETY
+Yuksporite|IMA
+Zektzerite|IMA
+Zellerite|IMA
+Zeophyllite|IMA
+Zeunerite|IMA
+Zinc-zippeite|IMA
 Zincite|IMA|365:Greenish Yellow|320:Greenish Yellow|254:Greenish Yellow
+Zippeite|IMA
 Zircon|IMA|365:Pale Yellow|320:Orangy yellow|254:Orangy yellow
+Znucalite|IMA
+Zoisite|IMA
+Zugshunstite-(Ce)|IMA
+Zunyite|IMA

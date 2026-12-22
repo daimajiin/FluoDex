@@ -20,6 +20,7 @@ mod locality_choices;
 mod collection_cost;
 mod collection_weight;
 mod risk_icons;
+mod mineral_network;
 
 use anyhow::{anyhow, Context, Result};
 use app_settings::{same_location, AppSettings};
@@ -75,7 +76,7 @@ fn main() -> eframe::Result<()> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Page { Dashboard, Gallery, List, Map, Form, Catalog, Settings, Details }
+enum Page { Dashboard, Gallery, List, Map, Minerals, Form, Catalog, Settings, Details }
 
 #[derive(Clone, Debug, Default)]
 struct ReactionEdit {
@@ -448,6 +449,7 @@ struct FluoDexApp {
     map_background: TextureHandle,
     map_mountains: mountain_ranges::MountainLayer,
     catalog: Vec<MineralEntry>,
+    mineral_network: mineral_network::MineralNetwork,
     page: Page,
     details_return_page: Page,
     selected_specimen_id: Option<i64>,
@@ -489,6 +491,7 @@ impl FluoDexApp {
         let _ = db.ensure_thumbnails();
         Self {
             db, specimens, countries: load_world(), map_detail: load_map_detail(), map_background, map_mountains, catalog: load_catalog(),
+            mineral_network: mineral_network::MineralNetwork::default(),
             page: Page::Dashboard, details_return_page: Page::Gallery,
             selected_specimen_id: None, form: FormState::blank(), editing_specimen_id: None,
             gallery_search: String::new(), gallery_filter: "All photos".into(),
@@ -502,7 +505,7 @@ impl FluoDexApp {
 
     fn refresh(&mut self) {
         match self.db.load_specimens() {
-            Ok(items) => { self.specimens = items; self.textures.clear(); }
+            Ok(items) => { self.specimens = items; self.textures.clear(); self.mineral_network.invalidate(); }
             Err(e) => self.set_status(format!("Database error: {e}"), true),
         }
     }
@@ -532,6 +535,7 @@ impl FluoDexApp {
                 // and cached texture. A previous ID can exist in the new DB.
                 self.db = database;
                 self.specimens = specimens;
+                self.mineral_network = mineral_network::MineralNetwork::default();
                 self.settings = next;
                 self.textures.clear();
                 self.selected_specimen_id = None;
@@ -667,7 +671,7 @@ impl FluoDexApp {
             let nav = [
                 ("⌂   Dashboard", Page::Dashboard), ("◇   Gallery", Page::Gallery),
                 ("◇   List", Page::List), ("◎   Map", Page::Map),
-                ("+   Add specimen", Page::Form), ("◇   Catalog", Page::Catalog),
+                ("◇   Minerals", Page::Minerals), ("+   Add specimen", Page::Form), ("◇   Catalog", Page::Catalog),
             ];
             for (label, page) in nav {
                 let selected = match page { Page::Form => self.page == Page::Form && self.editing_specimen_id.is_none(), _ => self.page == page };
@@ -1720,10 +1724,10 @@ impl FluoDexApp {
         ui.horizontal(|ui| {
             ui.heading(RichText::new("Mineral catalog").size(26.0).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("Fluomin.org ↗").clicked() { let _ = open::that("https://www.fluomin.org/uk/poche.php"); }
+                if ui.button("Fluomin.org ↗").clicked() { let _ = open::that("https://fluomin.org/uk/list.php?liste=1"); }
             });
         });
-        ui.label(RichText::new("Offline reference of minerals and varieties. Colored tags show representative UV fluorescence colors listed in Fluomin's Pocket Guide for 365, 320 and 254 nm.").size(11.0).color(Color32::GRAY));
+        ui.label(RichText::new("Complete offline Fluomin name list and previously recorded UV colors (365, 320 and 254 nm).").size(11.0).color(Color32::GRAY));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
             ui.add_sized([300.0, 28.0], egui::TextEdit::singleline(&mut self.catalog_search).hint_text("Search mineral names..."));
@@ -1732,27 +1736,38 @@ impl FluoDexApp {
             ui.label(RichText::new(format!("{count} names")).size(11.0).color(Color32::GRAY));
         });
         let query = self.catalog_search.trim().to_lowercase();
-        let entries: Vec<MineralEntry> = self.catalog.iter().filter(|e| query.is_empty() || e.name.to_lowercase().contains(&query)).cloned().collect();
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.columns(2, |cols| {
-                for (index, entry) in entries.iter().enumerate() {
-                    let col = index % 2;
-                    let column_style = cols[col].style().clone();
-                    egui::Frame::group(&column_style).fill(CARD).show(&mut cols[col], |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label(RichText::new(&entry.name).strong());
-                            for wavelength in [365,320,254] {
-                                if let Some((_, colors)) = entry.fluorescence.iter().find(|(w,_)| *w == wavelength) {
-                                    color_chip(ui, wavelength, colors);
-                                }
-                            }
-                            ui.label(RichText::new(&entry.classification).size(9.0).color(if entry.classification == "IMA" { Color32::from_rgb(181,169,255) } else { Color32::from_rgb(140,148,162) }));
-                        });
+        let entries: Vec<&MineralEntry> = self.catalog.iter().filter(|e| query.is_empty() || e.name.to_lowercase().contains(&query)).collect();
+        let rows = entries.len().div_ceil(2);
+        // Only lay out the rows near the viewport, not all 1,153 cards.
+        egui::ScrollArea::vertical().id_salt(("mineral_catalog", &query)).show_rows(ui, 65.0, rows, |ui, row_range| {
+            for row in row_range {
+                ui.allocate_ui(Vec2::new(ui.available_width(), 65.0), |ui| {
+                    ui.set_min_height(65.0);
+                    ui.columns(2, |cols| {
+                        for (col, column) in cols.iter_mut().enumerate() {
+                            let Some(entry) = entries.get(row*2+col) else { continue; };
+                            let column_style = column.style().clone();
+                            egui::Frame::group(&column_style).fill(CARD).show(column, |ui| {
+                                ui.set_min_height(51.0);
+                                ui.label(RichText::new(&entry.name).strong());
+                                ui.horizontal_wrapped(|ui| {
+                                    for wavelength in [365,320,254] {
+                                        if let Some((_, colors)) = entry.fluorescence.iter().find(|(w,_)| *w == wavelength) {
+                                            color_chip(ui, wavelength, colors);
+                                        }
+                                    }
+                                    ui.label(RichText::new(&entry.classification).size(9.0).color(if entry.classification == "IMA" { Color32::from_rgb(181,169,255) } else { Color32::from_rgb(140,148,162) }));
+                                    if entry.fluorescence.is_empty() {
+                                        ui.label(RichText::new("UV colors not recorded").size(9.0).color(Color32::GRAY));
+                                    }
+                                });
+                            });
+                        }
                     });
-                }
-            });
+                });
+            }
         });
-        ui.label(RichText::new("IMA marks IMA-recognized mineral names; VARIETY marks varieties and synonyms. No tag means the Pocket Guide has no color entry; it does not prove the mineral is non-fluorescent. A gray 'none' tag is shown only when the guide explicitly says not fluorescent.").size(10.0).color(Color32::GRAY));
+        ui.label(RichText::new("IMA / VARIETY follow Fluomin's list convention; VARIETY includes synonyms and other non-IMA names. Missing UV colors are not evidence of non-fluorescence.").size(10.0).color(Color32::GRAY));
     }
 
     fn draw_settings(&mut self, ui: &mut egui::Ui) {
@@ -1924,6 +1939,11 @@ impl eframe::App for FluoDexApp {
                 Page::Gallery => self.draw_gallery(ui, ctx),
                 Page::List => self.draw_list(ui),
                 Page::Map => self.draw_map_page(ui),
+                Page::Minerals => {
+                    if let Some(id) = self.mineral_network.show(ui, &self.specimens) {
+                        self.open_specimen(id);
+                    }
+                },
                 Page::Form => self.draw_form(ui),
                 Page::Catalog => self.draw_catalog(ui),
                 Page::Settings => self.draw_settings(ui),

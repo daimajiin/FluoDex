@@ -11,7 +11,9 @@ Features
     
     Photo Gallery — store multiple photographs per specimen, categorized by UV wavelength, with automatic thumbnail generation.
     
-    Mineral Catalog — built-in reference catalog with mineral names and fluorescence colors at different wavelengths.
+    Mineral Catalog — complete Fluomin mineral-name list with previously recorded UV colors.
+
+    Minerals — interactive network of mineral frequencies and co-occurrences in the active collection.
     
     Interactive Offline Map — visualize specimen origins on a world map, from country-level locations to individual mines and quarries.
     
@@ -22,6 +24,21 @@ Features
     Dashboard — overview of the collection, including specimen and photograph statistics.
     
     Local Storage — collection data and photographs are stored locally, without requiring cloud services.
+
+### New in 1.2.35
+
+- **Expanded mineral catalog:** 1,153 unique names including the complete Fluomin
+  list and the retained legacy name Spinel (one duplicate Lizardite spelling
+  was combined). All earlier UV colors are retained; new names have no invented
+  color values. Catalog rows are virtualized and autocomplete uses the full list.
+- **Minerals:** interactive collection-specific word cloud / network. Mineral
+  names grow with specimen count; links thicken with shared specimen count.
+  Search by name, drag to pan, scroll or use +/− to zoom, and click a name to
+  inspect its associated minerals and open its specimen cards. Primary and
+  secondary mineral fields are counted once per specimen; aliases and variety
+  descriptors are not counted as separate mineral associations.
+- No database schema changes. The network updates after collection edits and
+  resets on collection switching. See MINERAL_NETWORK.md.
 
 ### New in 1.2.34
 

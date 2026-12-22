@@ -50,3 +50,22 @@ pub fn color_hex(color: &str) -> [u8; 3] {
         _ => [125,132,146],
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn complete_catalog_is_unique_and_keeps_old_uv_data() {
+        let entries = load_catalog();
+        let unique: std::collections::BTreeSet<_> = entries.iter().map(|e| e.name.to_lowercase()).collect();
+        assert_eq!(entries.len(), 1153);
+        assert_eq!(unique.len(), entries.len());
+        let calcite = entries.iter().find(|e| e.name == "Calcite").unwrap();
+        assert!(!calcite.fluorescence.is_empty());
+        let adolfpateraite = entries.iter().find(|e| e.name == "Adolfpateraite").unwrap();
+        assert_eq!(adolfpateraite.classification, "IMA");
+        assert!(adolfpateraite.fluorescence.is_empty());
+        assert!(entries.iter().any(|e| e.name == "Spinel"));
+        assert!(entries.iter().any(|e| e.name == "Lizardite" && e.classification == "IMA"));
+    }
+}
